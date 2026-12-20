@@ -122,3 +122,5 @@ tests/test_access_keys.py
 tests/test_browser.py
 ```
 لا أسرار ولا بيانات ولا لقطات عينات في المستودع.
+
+- للتحقق من حالة المتصفح على الخادم: افتح `/health` وابحث عن حقل `browser` (ready/preparing/unavailable مع السبب).
