@@ -841,6 +841,86 @@ a.btn{background:#111c3a;color:#e2e8f0;border:1px solid #26355e;border-radius:99
 #chosen{color:#fbbf24;font-size:13px}
 #files{font-size:13px;line-height:2.1}
 #approve{display:none;margin:0 12px 10px;background:#1c1917;border:1px solid #b45309;border-radius:14px;padding:12px}
+/* --- mockup-matched chat (2026-12-20) --- */
+body.chat{background:radial-gradient(120% 60% at 50% 0%,#0e1e46 0%,#07122e 55%,#050d24 100%);color:#eef2ff}
+.topbar{position:relative;justify-content:center;padding:14px 14px 4px;padding-inline-start:64px;background:transparent;max-width:820px;width:100%;margin:auto;box-sizing:border-box}
+.topbar .title{display:none}
+.modelswitch{background:#0b1838;border:1px solid #22386e;padding:4px;box-shadow:inset 0 1px 0 #ffffff14}
+.modelswitch button{padding:8px 18px;font-size:14px;color:#aebadd;font-weight:600}
+.modelswitch button.on{background:linear-gradient(180deg,#2f7bff,#1d5fe0);color:#fff;box-shadow:0 2px 14px #2f7bff66}
+.menubtn{position:absolute;inset-inline-start:14px;top:14px;width:42px;height:42px;border-radius:12px;background:#0b1838;border:1px solid #22386e;color:#dbe4ff;font-size:19px;padding:0}
+.menu{display:none;position:absolute;inset-inline-start:14px;top:62px;background:#0d1b3e;border:1px solid #22386e;border-radius:14px;padding:6px;z-index:30;box-shadow:0 14px 34px #0009}
+.menu.open{display:block}.menu button{background:transparent;color:#fecaca;width:130px;text-align:right}
+.subbar{display:flex;gap:18px;justify-content:flex-start;align-items:center;padding:8px 18px 2px;max-width:820px;width:100%;margin:auto;box-sizing:border-box}
+.subbar button,.subbar a{flex:none;background:transparent;border:0;color:#c7d2f2;font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;gap:7px;align-items:center;padding:6px 2px;cursor:pointer}
+.subbar .filesbtn{border:1px solid #22386e;border-radius:10px;padding:7px 14px;background:#0b1838}
+.subbar svg{width:17px;height:17px}
+.counter{margin:10px 14px 4px;padding:14px 16px 12px;background:linear-gradient(135deg,#241a08,#171106 55%,#0d1b3e);border:1px solid #8a6a24;border-radius:18px;color:#f3d489;max-width:792px;width:calc(100% - 28px);box-shadow:inset 0 1px 0 #f3d48933}
+.counter .crow{display:flex;align-items:center;gap:14px}
+.counter .tasks{display:flex;align-items:center;gap:12px}
+.counter .bolt{width:44px;height:44px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9ad,#e8b64c 60%,#b8860b);color:#3a2a05;display:flex;align-items:center;justify-content:center;font-size:21px;box-shadow:0 0 18px #e8b64c55}
+.counter .lbl{font-size:12.5px;color:#d9c48f;font-weight:600}
+.counter .big{font-size:19px;font-weight:800;color:#fff3d6;line-height:1.25}
+.counter .bar{height:6px;background:#3a2f16;margin-top:7px;width:170px;max-width:34vw}
+.counter .bar i{background:linear-gradient(90deg,#b8860b,#ffd873)}
+.counter .vdiv{width:1px;align-self:stretch;background:#8a6a2455}
+.counter .sub{flex:1;text-align:center}
+.counter .sub .big{font-size:16.5px}
+.counter .crown{color:#f3d489}
+.renewbtn{background:transparent;border:1px solid #8a6a24;color:#f3d489;border-radius:10px;padding:8px 16px;font-size:13.5px;font-weight:700}
+.counter .tokline{font-size:11.5px;color:#a98f52;margin-top:8px;text-align:left}
+.datediv{align-self:center;background:#0d1b3e;border:1px solid #22386e;color:#aebadd;font-size:12px;padding:4px 16px;border-radius:999px;margin-top:8px}
+#msgs{gap:20px;padding:10px 18px 16px}
+.msg{box-sizing:border-box}
+.msg .who>span{white-space:nowrap}
+.counter .sub .tm2{display:block;font-size:11.5px;color:#a98f52;font-weight:600}
+.msg{font-size:15.5px;line-height:2.05}
+.msg.user{background:linear-gradient(180deg,#13234c,#0f1d40);border:1px solid #22386e;border-radius:20px;padding:14px 18px 10px;box-shadow:inset 0 1px 0 #ffffff10}
+.msg .who{display:flex;align-items:center;gap:8px;color:#8fa3d4;font-size:13px;margin-bottom:6px}
+.msg .who .sp{flex:1}
+.iconbtn{background:transparent;border:0;color:#8fa3d4;padding:4px;cursor:pointer;display:inline-flex}
+.iconbtn svg{width:17px;height:17px}
+.msg .uactions{display:flex;gap:14px;justify-content:flex-end;margin-top:6px}
+.avatar{width:40px;height:40px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3b6fe0,#12234c 70%);border:1px solid #2f7bff88;display:flex;align-items:center;justify-content:center;color:#ffd873;font-size:17px}
+.msg.agent .who{color:#eef2ff;font-size:15px}
+.msg.agent .who .sub2{display:block;color:#5b9dff;font-size:12px;font-weight:600}
+.msg.agent .body h3{font-size:19px;margin:16px 0 8px;border-inline-start:3px solid #2f7bff;padding-inline-start:10px;line-height:1.6}
+.msg.agent .body ol{list-style:none;counter-reset:step;padding:0;margin:10px 0}
+.msg.agent .body ol li{counter-increment:step;position:relative;padding-inline-start:42px;margin-bottom:12px}
+.msg.agent .body ol li::before{content:counter(step);position:absolute;inset-inline-start:0;top:5px;width:27px;height:27px;border-radius:50%;background:#16305f;border:1px solid #2f7bff;color:#9cc2ff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.msg.agent .body ul{padding-inline-start:22px;margin:8px 0}
+.msg.agent .body p{margin:8px 0}
+.msg .steplog{margin-top:14px;background:#0b1838;border:1px solid #22386e;border-radius:16px;padding:12px 16px;font-size:13px}
+.msg .steplog .head{color:#eef2ff;font-weight:800;display:flex;align-items:center;gap:8px}
+.msg .steplog .check{width:22px;height:22px;border-radius:50%;border:2px solid #34d399;color:#34d399;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.msg .steplog .sum{color:#aebadd;margin-top:4px}
+.msg .steplog .tm{color:#64748b;font-size:12px}
+.actionrow{display:flex;align-items:center;gap:16px;margin-top:10px;color:#8fa3d4;font-size:13px}
+.actionrow .sp{flex:1}
+.chips{display:flex;gap:9px;overflow-x:auto;padding:6px 14px;max-width:820px;width:100%;margin:auto;box-sizing:border-box;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:#0b1838;border:1px solid #22386e;color:#dbe4ff;border-radius:12px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.composer{gap:10px;padding:6px 14px 2px}
+.composer .pill{flex:1;display:flex;align-items:center;gap:6px;background:#0d1b3e;border:1px solid #22386e;border-radius:999px;padding:5px 8px}
+.composer textarea{background:transparent;border:0;border-radius:0;padding:10px 8px;font-size:14.5px}
+.composer textarea:focus{outline:none}
+.attach{width:38px;height:38px;flex:none;border-radius:50%;background:#13234c;border:1px solid #22386e;color:#dbe4ff;font-size:20px;padding:0;line-height:1}
+.mic{background:transparent;border:0;color:#8fa3d4;padding:6px;cursor:pointer;display:inline-flex}
+.mic svg{width:19px;height:19px}
+.send{width:52px;height:52px;background:linear-gradient(180deg,#3b8bff,#1d5fe0);box-shadow:0 4px 18px #2f7bff55}
+.send svg{width:23px;height:23px;transform:none}
+.disclaimer{text-align:center;color:#64748b;font-size:11.5px;padding:5px 14px calc(9px + env(safe-area-inset-bottom))}
+.drawer{background:#0d1b3e;border-color:#22386e}
+.msg.agent .body a{color:#5b9dff;text-decoration:none}
+.msg.agent .body code{background:#13234c;border-radius:6px;padding:1px 6px;font-size:13px;direction:ltr;display:inline-block}
+details.steplog summary{cursor:pointer;list-style:none}
+details.steplog summary::-webkit-details-marker{display:none}
+.msg .steplog .full{margin-top:8px;border-top:1px solid #22386e;padding-top:8px;white-space:pre-wrap;word-break:break-word}
+@media (max-width:480px){.modelswitch button{padding:8px 12px;font-size:13px}
+.counter{padding:12px 12px 10px}.counter .crow{gap:9px}.counter .bolt{width:38px;height:38px;font-size:18px}
+.counter .big{font-size:17px}.counter .sub .big{font-size:13.5px}.counter .bar{width:104px}
+.renewbtn{padding:7px 10px;font-size:12.5px}.composer textarea{font-size:13.5px}
+#msgs{padding:8px 14px 14px}.msg{font-size:15px}}
 """
 
 def page(title, body, cls=""):
@@ -869,14 +949,22 @@ if(s==200)location='/app';else alert(d.error);}
 
 APP_PAGE = page("وكيلي", """
 <div class="topbar"><span class="title">وكيلي الخاص</span>
-<span class="modelswitch"><button id="m-sol" class="on" onclick="setModel('gpt-6.1-sol')">gpt-6.1-sol</button>
+<span class="modelswitch"><button id="m-sol" class="on" onclick="setModel('gpt-6.1-sol')">✦ gpt-6.1-sol</button>
 <button id="m-astra" onclick="setModel('gpt-6-astra')">gpt-6-astra</button></span>
-<button class="alt" onclick="toggleFiles()">الملفات</button>
-<a class="btn" href="/settings">الإعدادات</a>
-<button class="alt" onclick="logout()">خروج</button></div>
-<div class="counter"><div class="row2"><span id="cTasks">مهام اليوم: —</span>
-<span id="cSub">الاشتراك: —</span><span id="cTokens">آخر مهمة: — رمز</span></div>
-<div class="bar"><i id="cBar"></i></div></div>
+<button class="menubtn" title="القائمة" onclick="document.getElementById('menu').classList.toggle('open')">☰</button>
+<div class="menu" id="menu"><button onclick="logout()">تسجيل الخروج</button></div></div>
+<div class="subbar">
+<button class="filesbtn" onclick="toggleFiles()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>الملفات</button>
+<a href="/settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z"/></svg>الإعدادات</a></div>
+<div class="counter"><div class="crow">
+<div class="tasks"><div class="bolt">⚡</div><div><div class="lbl">مهام اليوم</div>
+<div class="big" id="cTasks">0 من 40</div>
+<div class="bar"><i id="cBar"></i></div></div></div>
+<div class="vdiv"></div>
+<div class="sub"><div class="lbl"><span class="crown">♛</span> <span id="cSubLbl">اشتراكك ينتهي في</span></div>
+<div class="big" id="cSub">جار التحميل…</div></div>
+<button class="renewbtn" onclick="renew()">تجديد ‹</button></div>
+<div class="tokline" id="cTokens">آخر مهمة: 0 رمز</div></div>
 <div class="drawer" id="drawer"><b>ملفاتي</b>
 <div id="files">جار التحميل...</div>
 <div class="filebar">
@@ -886,45 +974,120 @@ APP_PAGE = page("وكيلي", """
 <button class="filebtn primary" onclick="upload()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>رفع</button>
 <button class="filebtn" onclick="loadFiles()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>تحديث</button>
 </div></div>
-<div id="msgs"><div class="msg agent"><div class="who">وكيل ذكي</div>مرحباً، أنا وكيلك الخاص. اكتب مهمتك في الأسفل، وسأنفذها داخل مساحة ملفاتك المعزولة وأعرض خطواتي هنا.</div></div>
+<div id="msgs"><div class="datediv" id="datediv">اليوم</div>
+<div class="msg agent"><div class="who"><span class="avatar">✦</span>
+<span><span id="welcomeModel">gpt-6.1-sol</span><span class="sub2">وكيل ذكي</span></span></div>
+<div class="body"><p>مرحباً، أنا وكيلك الخاص. اكتب مهمتك في الأسفل، وسأنفذها داخل مساحة ملفاتك المعزولة وأعرض خطواتي هنا.</p></div></div></div>
 <div id="approve"><b>⚠️ فعل حساس يحتاج موافقتك</b><div id="approveWhy" style="margin:8px 0"></div>
 <div class="row"><button onclick="decide(true)">أوافق</button>
 <button class="danger" onclick="decide(false)">أرفض</button></div></div>
-<div class="composer"><textarea id="goal" rows="2" placeholder="اكتب رسالتك أو اطلب من الوكيل تنفيذ مهمة..."
+<div class="chips">
+<button class="chip" onclick="fillGoal('أنشئ ملفاً باسم test.txt فيه سطر ترحيب وتحقق منه')">📄 إنشاء ملف والتحقق منه</button>
+<button class="chip" onclick="fillGoal('ابحث في الويب عن أحدث أخبار الذكاء الاصطناعي ولخّصها')">💡 بحث وتلخيص</button>
+<button class="chip" onclick="fillGoal('راجع ملفاتي واقترح تحسيناً واحداً')">📊 مراجعة ملفاتي</button></div>
+<div class="composer"><div class="pill">
+<button class="attach" title="إرفاق ملف" onclick="document.getElementById('up').click()">+</button>
+<textarea id="goal" rows="1" placeholder="اكتب رسالتك أو اطلب من الوكيل تنفيذ مهمة..."
 onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();run();}"></textarea>
-<button class="send" title="تشغيل الوكيل" onclick="run()"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8z"/></svg></button></div>
+<button class="mic" title="الإدخال الصوتي قريباً" onclick="addMsg('sys','الإدخال الصوتي قريباً، اكتب مهمتك نصاً الآن.')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button></div>
+<button class="send" title="تشغيل الوكيل" onclick="run()"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+<div class="disclaimer">قد يخطئ الذكاء الاصطناعي، تحقق من المعلومات المهمة.</div>
 <script>
-let model='gpt-6.1-sol',tid=null,agentMsg=null;
-function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+let model='gpt-6.1-sol',tid=null,agentMsg=null,lastGoal='',taskStart=null;
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+.replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function inline(t){return esc(t)
+.replace(/\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\)/g,
+'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+.replace(/(^|\\s)(https?:[^\\s<]+)/g,
+'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
+.replace(/[*][*]([^*]+)[*][*]/g,'<b>$1</b>')
+.replace(/`([^`]+)`/g,'<code>$1</code>');}
+function md(t){const lines=String(t).split(String.fromCharCode(10));let h='',list=null;
+const close=()=>{if(list){h+='</'+list+'>';list=null;}};
+for(const raw of lines){const l=raw.trim();
+if(!l){close();continue;}
+let m=l.match(/^#{1,3}[ ]+(.*)/);if(m){close();h+='<h3>'+inline(m[1])+'</h3>';continue;}
+m=l.match(/^[0-9]+[.)][ ]+(.*)/);if(m){if(list!=='ol'){close();h+='<ol>';list='ol';}
+h+='<li>'+inline(m[1])+'</li>';continue;}
+m=l.match(/^[-*•][ ]+(.*)/);if(m){if(list!=='ul'){close();h+='<ul>';list='ul';}
+h+='<li>'+inline(m[1])+'</li>';continue;}
+close();h+='<p>'+inline(l)+'</p>';}
+close();return h;}
 function addMsg(cls,html){const d=document.createElement('div');d.className='msg '+cls;
 d.innerHTML=html;const m=document.getElementById('msgs');m.appendChild(d);m.scrollTop=m.scrollHeight;return d;}
+const copySvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+const editSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+function copyText(t,btn){navigator.clipboard&&navigator.clipboard.writeText(t);
+if(btn){const o=btn.innerHTML;btn.innerHTML='✓';setTimeout(()=>btn.innerHTML=o,1200);}}
+function addUser(goal){const d=addMsg('user','<div class="who"><span>أنت</span><span class="sp"></span>'+
+'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></div>'+
+'<div>'+esc(goal)+'</div><div class="uactions">'+
+'<button class="iconbtn" title="نسخ">'+copySvg+'</button>'+
+'<button class="iconbtn" title="تعديل">'+editSvg+'</button></div>');
+const b=d.querySelectorAll('.iconbtn');
+b[0].onclick=()=>copyText(goal,b[0]);
+b[1].onclick=()=>{document.getElementById('goal').value=goal;document.getElementById('goal').focus();};
+return d;}
+function agentHead(){return '<div class="who"><span class="avatar">✦</span><span>'+esc(model)+
+'<span class="sub2">وكيل ذكي</span></span><span class="sp"></span>'+
+'<button class="iconbtn" title="نسخ الرد" onclick="copyText(this.closest(\\'.msg\\').querySelector(\\'.body\\').innerText,this)">'+copySvg+'</button></div>';}
 function setModel(m){model=m;
-document.getElementById('m-sol').className=model.endsWith('sol')?'on':'alt';
-document.getElementById('m-astra').className=model.endsWith('astra')?'on':'alt';}
-async function me(){const r=await fetch('/api/me');if(r.status!=200){location='/';return;}
-const d=await r.json();
-document.getElementById('cTasks').textContent='مهام اليوم: '+d.tasks_today+' / '+d.daily_task_cap;
-document.getElementById('cSub').textContent=d.active?
-'الاشتراك حتى '+new Date(d.expires_at*1000).toLocaleString('ar'):'الاشتراك غير مفعَّل';
-document.getElementById('cTokens').textContent='آخر مهمة: '+(d.last_tokens||0)+' رمز';
+document.getElementById('m-sol').className=model.endsWith('sol')?'on':'';
+document.getElementById('m-astra').className=model.endsWith('astra')?'on':'';
+document.getElementById('m-sol').textContent=(model.endsWith('sol')?'✦ ':'')+'gpt-6.1-sol';
+document.getElementById('m-astra').textContent=(model.endsWith('astra')?'✦ ':'')+'gpt-6-astra';
+const w=document.getElementById('welcomeModel');if(w)w.textContent=model;}
+function fillGoal(t){document.getElementById('goal').value=t;document.getElementById('goal').focus();}
+function renew(){addMsg('sys','للتجديد: ادفع للمدير بالطريقة المتفق عليها ثم أخبره، فيفعّل لك 24 ساعة من لحظة التفعيل.');}
+async function me(tries){tries=tries||0;let d;
+try{const r=await fetch('/api/me');if(r.status!=200){location='/';return;}d=await r.json();}
+catch(e){if(tries<4){setTimeout(()=>me(tries+1),1500);}return;}
+document.getElementById('cTasks').textContent=d.tasks_today+' من '+d.daily_task_cap;
 document.getElementById('cBar').style.width=(d.daily_task_cap?Math.min(100,100*d.tasks_today/d.daily_task_cap):0)+'%';
+if(d.active){document.getElementById('cSubLbl').textContent='اشتراكك ينتهي في';
+document.getElementById('cSub').innerHTML=
+new Date(d.expires_at*1000).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long',year:'numeric'})+
+'<span class="tm2">'+new Date(d.expires_at*1000).toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit'})+'</span>';}
+else{document.getElementById('cSubLbl').textContent='اشتراكك';
+document.getElementById('cSub').textContent='غير مفعَّل';}
+document.getElementById('cTokens').textContent='آخر مهمة: '+(d.last_tokens||0)+' رمز';
 if(!d.active&&!window._lockedShown){window._lockedShown=1;
 addMsg('sys','🔒 اشتراكك غير مفعَّل. ادفع ثم أخبر المدير ليُفعِّل لك 24 ساعة. ملفاتك ومفتاحك محفوظان.');}
 if(!d.has_key&&!window._keyShown){window._keyShown=1;
 addMsg('sys','لا مفتاح OpenMinds بعد. ضع مفتاحك الخاص من <a href="/settings">صفحة الإعدادات</a> ليعمل الوكيل.');}}
-async function run(){const box=document.getElementById('goal');const goal=box.value.trim();if(!goal)return;
+async function run(goalOverride){const box=document.getElementById('goal');
+const goal=(goalOverride||box.value).trim();if(!goal)return;lastGoal=goal;
 const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({goal,model})});
-const d=await r.json();if(d.error){addMsg('sys',esc(d.error));return;}
-addMsg('user','<div class="who">أنت</div>'+esc(goal));box.value='';tid=d.id;
-agentMsg=addMsg('agent','<div class="who">'+esc(model)+' • وكيل ذكي</div>يعمل...');poll();}
+const d=await r.json();if(d.error){addMsg('sys',esc(d.error));me();return;}
+addUser(goal);box.value='';tid=d.id;taskStart=new Date();
+agentMsg=addMsg('agent',agentHead()+'<div class="body"><p>يعمل…</p></div>');poll();}
 async function poll(){if(!tid)return;const r=await fetch('/api/task/'+tid);const d=await r.json();
 if(agentMsg){const finals=d.steps.filter(s=>s.kind==='final'||s.kind==='error');
 const rest=d.steps.filter(s=>s.kind!=='final'&&s.kind!=='error');
-agentMsg.innerHTML='<div class="who">'+esc(model)+' • وكيل ذكي</div>'+
-(finals.length?finals.map(s=>esc(s.text)).join('\n'):'يعمل...')+
-(rest.length?'<div class="steplog"><div class="head">'+esc(d.status)+
-(d.tokens?' • '+d.tokens+' رمز':'')+'</div>'+rest.map(s=>
-'<div class="'+s.kind+'">'+esc(s.text)+'</div>').join('')+'</div>':'');
+const done=(d.status==='اكتمل'||d.status==='خطأ'||d.status.startsWith('توقف'));
+let h=agentHead()+'<div class="body">'+
+(finals.length?finals.map(s=>md(s.text)).join(''):'<p>يعمل…</p>')+'</div>';
+if(rest.length){const tm=taskStart?taskStart.toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit'}):'';
+const toolNames={list_files:'عرض الملفات',read_file:'قراءة ملف',write_file:'كتابة ملف',
+delete_file:'حذف ملف',run_shell:'تنفيذ أمر',fetch_url:'جلب صفحة ويب'};
+const toolSteps=rest.filter(s=>s.kind==='tool');
+const names=toolSteps.map(s=>{const note=s.text.split(' — ').slice(1).join(' — ').trim();
+return note||toolNames[s.text.split(' ')[0]]||s.text.split(' ')[0];});
+const nSteps=toolSteps.length||rest.length;
+h+='<details class="steplog"'+(done?'':' open')+'><summary class="head">'+
+(done&&d.status==='اكتمل'?'<span class="check">✓</span>':'')+
+'<span>'+(done?'تم تنفيذ '+nSteps+' خطوات':esc(d.status)+' • '+nSteps+' خطوات')+'</span>'+
+'<span style="flex:1"></span>'+
+(d.tokens?'<span class="tm">'+d.tokens+' رمز</span>':'')+
+(tm?'<span class="tm">'+tm+'</span>':'')+'</summary>'+
+(names.length?'<div class="sum">'+names.map(esc).join(' • ')+'</div>':'')+
+'<div class="full">'+rest.filter(s=>s.kind!=='usage')
+.map(s=>'<div class="'+s.kind+'">'+esc(s.text)+'</div>').join('')+'</div></details>';}
+if(done)h+='<div class="actionrow"><button class="iconbtn" title="نسخ الرد" '+
+'onclick="copyText(this.closest(\\'.msg\\').querySelector(\\'.body\\').innerText,this)">'+copySvg+'</button>'+
+'<span class="sp"></span><button class="iconbtn" onclick="run(lastGoal)">إعادة المحاولة ↻</button></div>';
+agentMsg.innerHTML=h;
 const m=document.getElementById('msgs');m.scrollTop=m.scrollHeight;}
 const ap=document.getElementById('approve');
 if(d.pending){ap.style.display='block';document.getElementById('approveWhy').textContent=d.pending.why;}
@@ -933,11 +1096,12 @@ if(d.status!=='اكتمل'&&d.status!=='خطأ'&&!d.status.startsWith('توقف'
 else{loadFiles();me();}}
 async function decide(ok){await fetch('/api/approve/'+tid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ok})});poll();}
 function toggleFiles(){document.getElementById('drawer').classList.toggle('open');loadFiles();}
-async function loadFiles(){const r=await fetch('/api/files');const d=await r.json();
+async function loadFiles(){try{const r=await fetch('/api/files');const d=await r.json();
 document.getElementById('files').innerHTML=(d.files||[]).map(f=>
-'<a href="/api/download?path='+encodeURIComponent(f)+'">'+esc(f)+'</a>').join('<br>')||'فارغة';}
+'<a href="/api/download?path='+encodeURIComponent(f)+'">'+esc(f)+'</a>').join('<br>')||'فارغة';}catch(e){}}
 function chosenName(){const f=document.getElementById('up').files[0];
-document.getElementById('chosen').textContent=f?f.name:'';}
+document.getElementById('chosen').textContent=f?f.name:'';
+if(f)document.getElementById('drawer').classList.add('open');}
 async function upload(){const f=document.getElementById('up').files[0];
 if(!f){document.getElementById('chosen').textContent='اختر ملفاً أولاً';return;}
 const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});
@@ -945,7 +1109,9 @@ const d=await r.json();
 document.getElementById('chosen').textContent=d.error?d.error:'رُفع: '+f.name;
 loadFiles();}
 async function logout(){await fetch('/api/logout',{method:'POST'});location='/';}
-me();loadFiles();
+document.getElementById('datediv').textContent='اليوم، '+
+new Date().toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit'});
+me();loadFiles();setInterval(()=>me(),60000);
 </script>""", cls="chat")
 
 SETTINGS_PAGE = page("الإعدادات", """

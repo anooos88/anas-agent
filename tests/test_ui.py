@@ -2,7 +2,7 @@
 """UI upgrade tests: full-page chat, settings page, usage counter.
 Dummy user/key only, model_call stubbed. Run: python3 tests/test_ui.py
 """
-import json, os, sys, tempfile, threading, time, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, threading, time, unittest
 import urllib.request, urllib.error
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -66,12 +66,53 @@ class UiUpgrade(unittest.TestCase):
                        'class="counter"', 'id="cTasks"', 'id="cTokens"',
                        'href="/settings"', 'اختيار ملف', 'id="chosen"',
                        'class="filebtn primary"', 'class="modelswitch"',
-                       'msg agent', 'accept="*/*"', 'id="cBar"', 'steplog'):
+                       'msg agent', 'accept="*/*"', 'id="cBar"', 'steplog',
+                       'class="counter"', 'تجديد', 'class="chips"',
+                       'class="disclaimer"', 'function md(', 'datediv',
+                       '0 من 40', 'class="attach"', 'إعادة المحاولة',
+                       'تم تنفيذ', 'class="avatar"', 'subbar'):
             self.assertIn(marker, html)
+        self.assertNotIn('مهام اليوم: —', html)   # counter never dashes
+        self.assertNotIn('الاشتراك: —', html)
         self.assertNotIn('id="key"', html)          # key moved to settings
         self.assertNotIn('حفظ المفتاح', html)
         self.assertNotIn('bubble', html)              # no SMS bubbles
         self.assertNotIn('type="file" id="up"><button', html)  # no white native btn row
+
+    def test_chat_script_valid_and_counter_wiring(self):
+        """Regression: a literal newline inside a JS string in the Python
+        triple-quoted page killed the whole script, so me() never ran and
+        the counter stayed on dashes. The script must parse, every
+        onclick handler must exist, and me() must fill the counter."""
+        s, html = self.u("GET", "/app")
+        self.assertEqual(s, 200)
+        script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+        self.assertNotIn("split('\n')", script)  # literal newline in JS string
+        for fn in ("me", "run", "poll", "renew", "fillGoal", "toggleFiles",
+                   "logout", "decide", "upload", "chosenName", "loadFiles",
+                   "setModel", "addUser", "md", "copyText"):
+            self.assertIn(f"function {fn}(", script, fn)
+        # counter placeholders are real values, never the old dashes
+        self.assertNotIn('id="cTasks">—', html)
+        self.assertIn("getElementById('cTasks').textContent="
+                      "d.tasks_today+' من '+d.daily_task_cap", script)
+        self.assertIn("getElementById('cSub')", script)
+        self.assertIn("getElementById('cTokens')", script)
+        self.assertIn("setInterval(()=>me(),60000)", script)  # stays fresh
+        node = shutil.which("node")
+        if node:
+            js = Path(TMP) / "chat.js"
+            js.write_text(script, encoding="utf-8")
+            r = subprocess.run([node, "--check", str(js)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        # /api/me supplies every field the counter renders, on page load
+        s, d = self.u("GET", "/api/me")
+        self.assertEqual(s, 200)
+        for k in ("tasks_today", "daily_task_cap", "active", "expires_at",
+                  "last_tokens", "has_key"):
+            self.assertIn(k, d)
+        self.assertGreater(d["expires_at"], 0)  # activated in setUpClass
 
     def test_settings_page_has_key_management(self):
         s, html = self.u("GET", "/settings")
