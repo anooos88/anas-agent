@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+data/
+*.db
+__pycache__/
+workspace/
+ui-sample.html
+tests/
+README-AR.md

@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: anas-agent
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: AGENT_DATA
+        value: /data
+      - key: AGENT_MAX_STEPS
+        value: "12"

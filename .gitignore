@@ -1,0 +1,16 @@
+# Secrets and runtime data — never commit
+.env
+.env.*
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python artifacts
+__pycache__/
+*.pyc
+
+# Local test/sample artifacts (not part of the service)
+workspace/
+ui-sample.html
