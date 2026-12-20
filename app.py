@@ -1011,6 +1011,51 @@ details.steplog summary::-webkit-details-marker{display:none}
 .counter .bar i{display:block;height:100%;width:0;transition:width .4s}
 .chips{scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 textarea{resize:none}
+
+/* compact top bar + gold card (Anas 2026-12-20: shrink the yellow frame).
+   Explicit CSS, not Tailwind utilities: the inlined Tailwind build only
+   contains classes used in the sample, so absolute/z-30/etc. were missing
+   and the logout menu rendered as a huge inline box squeezing the pill. */
+#msgs{overflow-y:auto}
+.menu{position:absolute;top:58px;inset-inline-start:14px;z-index:40;box-shadow:0 18px 40px #000a}
+.menu button{color:#fecaca;font-weight:700;font-size:14px;padding:8px 16px;white-space:nowrap;background:transparent;border:0;cursor:pointer}
+.modelswitch{flex:none;max-width:100%}
+.modelswitch button{white-space:nowrap;flex:none;padding:7px 16px;font-size:13px;line-height:1.4}
+@media(max-width:420px){.modelswitch button{padding:6px 11px;font-size:12.5px}}
+.subbar{gap:14px!important}
+.subbar .filesbtn,.subbar a{padding:6px 12px!important;font-size:13px}
+.counter{padding:8px 12px!important;border-radius:14px!important}
+.c-row{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.c-bolt{width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#3a2a05}
+.c-bolt svg{width:17px;height:17px}
+.c-tasks{flex:none;line-height:1.35}
+.c-tasks .c-lbl{display:block;color:#d9c48f;font-size:11px;font-weight:600}
+.c-tasks b{color:#fff3d6;font-size:14.5px;white-space:nowrap}
+.c-tasks .bar{height:5px;width:74px;background:#3a2f16;border-radius:99px;margin-top:3px;overflow:hidden}
+.c-sep{width:1px;align-self:stretch;background:#9a742a55;flex:none}
+.c-sub{flex:1;min-width:0;line-height:1.4;text-align:center}
+.c-sub #cSubLbl{display:block;color:#d9c48f;font-size:11px;font-weight:600;white-space:nowrap}
+.c-sub #cSub{display:block;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-sub #cTokens{display:block;color:#a98f52;font-size:10.5px;white-space:nowrap}
+.counter .renewbtn{flex:none;border:1px solid #9a742a;color:#f3d489;background:transparent;border-radius:9px;padding:6px 10px;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap}
+
+/* clean flowing conversation, like Muse chat (Anas 2026-12-20):
+   minimal chrome, no heavy box around every message, chips/composer in
+   normal flow below a properly scrolling message column. */
+#msgs{min-height:0;padding-bottom:30px;gap:26px}
+.msg{line-height:1.95}
+.msg.user{background:#14275a99;border:0;box-shadow:none;border-radius:18px;padding:12px 16px 8px}
+.msg.agent{background:transparent;border:0;padding:0}
+.msg .who{margin-bottom:4px}
+.avatar{width:30px;height:30px;font-size:14px}
+.msg.agent .who{font-size:13.5px}
+.msg.sys{background:transparent;border:1px solid #9a742a66;color:#f3d489;border-radius:12px;padding:8px 12px;font-size:13px}
+.msg .steplog{background:transparent;border:0;border-inline-start:2px solid #263d7d;border-radius:0;padding:6px 12px;margin-top:10px}
+.datediv{background:transparent!important;border:0!important;color:#64748b!important;padding:0!important}
+.chips{padding-bottom:8px!important}
+.chip{background:#0b183899;padding:7px 12px!important;font-size:12.5px!important;border-radius:999px!important}
+.composer-wrap{flex:none;padding-bottom:env(safe-area-inset-bottom)}
+.disclaimer{padding:6px 0 8px!important}
 """
 
 def chat_page(body):
@@ -1068,24 +1113,22 @@ APP_PAGE = chat_page("""
   </header>
 
   <div class="w-full min-w-0 max-w-3xl mx-auto px-4 pt-2 flex flex-col gap-4">
-    <section class="counter goldcard rounded-[18px] px-4 py-3.5 lg:hidden">
-      <div class="flex items-center gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-full bolt flex items-center justify-center text-[#3a2a05]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-          <div>
-            <div class="text-[#d9c48f] text-xs font-semibold">مهام اليوم</div>
-            <div class="font-bold text-[#fff3d6] text-lg leading-6" id="cTasks">0 من 40</div>
-            <div class="bar h-1.5 w-24 sm:w-32 bg-[#3a2f16] rounded-full mt-1 overflow-hidden"><i id="cBar" class="bg-gradient-to-l from-[#ffd873] to-[#b8860b]"></i></div>
-          </div>
+    <section class="counter goldcard lg:hidden">
+      <div class="c-row">
+        <div class="c-bolt bolt"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+        <div class="c-tasks">
+          <span class="c-lbl">مهام اليوم</span>
+          <b id="cTasks">0 من 40</b>
+          <div class="bar"><i id="cBar" class="bg-gradient-to-l from-[#ffd873] to-[#b8860b]"></i></div>
         </div>
-        <div class="w-px self-stretch bg-[#9a742a55]"></div>
-        <div class="flex-1 min-w-0 text-center">
-          <div class="text-[#d9c48f] text-xs font-semibold flex items-center justify-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide !w-4 !h-4"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg><span id="cSubLbl">اشتراكك ينتهي في</span></div>
-          <div class="font-bold text-[15px]" id="cSub">جار التحميل…</div>
+        <div class="c-sep"></div>
+        <div class="c-sub">
+          <span id="cSubLbl">ينتهي الاشتراك</span>
+          <b id="cSub">جار التحميل…</b>
+          <span id="cTokens">آخر مهمة: 0 رمز</span>
         </div>
-        <button class="renewbtn border border-[#9a742a] text-[#f3d489] rounded-[10px] px-2.5 py-2 font-bold text-sm flex items-center gap-0.5 flex-none" onclick="renew()">تجديد <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide !w-4 !h-4"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button class="renewbtn" onclick="renew()">تجديد</button>
       </div>
-      <div class="text-[#a98f52] text-[11.5px] mt-2 text-left" id="cTokens">آخر مهمة: 0 رمز</div>
     </section>
 
     <div class="drawer panel rounded-2xl px-4 py-3.5" id="drawer"><b>ملفاتي</b>
@@ -1172,8 +1215,9 @@ function agentHead(){return '<div class="who"><span class="avatar">✦</span><sp
 '<span class="sub2">وكيل ذكي</span></span><span class="sp"></span>'+
 '<button class="iconbtn" title="نسخ الرد" onclick="copyText(this.closest(\\'.msg\\').querySelector(\\'.body\\').innerText,this)">'+copySvg+'</button></div>';}
 function setModel(m){model=m;
-document.getElementById('m-sol').className=model.endsWith('sol')?'on':'';
-document.getElementById('m-astra').className=model.endsWith('astra')?'on':'';
+const base='px-3 sm:px-6 py-2 rounded-full font-semibold text-[13px] sm:text-sm flex items-center gap-1.5 whitespace-nowrap ';
+document.getElementById('m-sol').className=base+(model.endsWith('sol')?'modelon text-white':'text-[#c7d2f2]');
+document.getElementById('m-astra').className=base+(model.endsWith('astra')?'modelon text-white':'text-[#c7d2f2]');
 document.getElementById('m-sol').textContent=(model.endsWith('sol')?'✦ ':'')+'gpt-6.1-sol';
 document.getElementById('m-astra').textContent=(model.endsWith('astra')?'✦ ':'')+'gpt-6-astra';
 const w=document.getElementById('welcomeModel');if(w)w.textContent=model;}
@@ -1185,11 +1229,11 @@ try{const r=await fetch('/api/me');if(r.status!=200){location='/';return;}d=awai
 catch(e){if(tries<4){setTimeout(()=>me(tries+1),1500);}return;}
 document.getElementById('cTasks').textContent=d.tasks_today+' من '+d.daily_task_cap;
 document.getElementById('cBar').style.width=(d.daily_task_cap?Math.min(100,100*d.tasks_today/d.daily_task_cap):0)+'%';
-if(d.active){document.getElementById('cSubLbl').textContent='اشتراكك ينتهي في';
-document.getElementById('cSub').innerHTML=
-new Date(d.expires_at*1000).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long',year:'numeric'})+
-'<span class="tm2">'+new Date(d.expires_at*1000).toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit'})+'</span>';}
-else{document.getElementById('cSubLbl').textContent='اشتراكك';
+if(d.active){document.getElementById('cSubLbl').textContent='ينتهي الاشتراك';
+document.getElementById('cSub').textContent=
+new Date(d.expires_at*1000).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long'})+
+'، '+new Date(d.expires_at*1000).toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit'});}
+else{document.getElementById('cSubLbl').textContent='الاشتراك';
 document.getElementById('cSub').textContent='غير مفعَّل';}
 document.getElementById('cTokens').textContent='آخر مهمة: '+(d.last_tokens||0)+' رمز';
 const st=document.getElementById('sTasks');if(st)st.textContent=d.tasks_today+' من '+d.daily_task_cap;

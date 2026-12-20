@@ -103,6 +103,21 @@ class UiUpgrade(unittest.TestCase):
         self.assertIn("getElementById('cSub')", script)
         self.assertIn("getElementById('cTokens')", script)
         self.assertIn("setInterval(()=>me(),60000)", script)  # stays fresh
+        # regression: setModel wiped button classes (className='on'), so the
+        # model pill collapsed/wrapped after the first switch (2026-12-20)
+        self.assertNotIn("className=model.endsWith", script)
+        self.assertIn("whitespace-nowrap '", script)
+        self.assertIn("modelon text-white", script)
+        # compact gold card + positioned logout menu (missing Tailwind
+        # utilities made the menu a huge inline box squeezing the pill)
+        for marker in ('class="c-row"', 'class="c-bolt bolt"',
+                       '.menu{position:absolute', '.counter{padding:8px 12px',
+                       '.modelswitch button{white-space:nowrap',
+                       # clean flowing conversation, chips never overlay text
+                       '#msgs{min-height:0;padding-bottom:30px',
+                       '.msg.agent{background:transparent;border:0',
+                       '.composer-wrap{flex:none'):
+            self.assertIn(marker, html)
         node = shutil.which("node")
         if node:
             js = Path(TMP) / "chat.js"
