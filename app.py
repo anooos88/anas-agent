@@ -734,7 +734,7 @@ def web_search(query):
 # ---------- pages ----------
 CSS = """
 *{box-sizing:border-box}html,body{margin:0;padding:0}
-body{font-family:system-ui,'Segoe UI',Tahoma,Arial,sans-serif;background:#0a1128;color:#eef2ff;
+body{font-family:'Cairo',system-ui,'Segoe UI',Tahoma,Arial,sans-serif;background:#0a1128;color:#eef2ff;
  min-height:100vh;direction:rtl}
 a{color:#f5c451}
 .wrap{max-width:760px;margin:0 auto;padding:16px}
@@ -744,9 +744,9 @@ a{color:#f5c451}
  justify-content:space-between;flex-wrap:wrap}
 h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:6px 0 10px}
 input,select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #33458a;
- background:#0d1734;color:#eef2ff;font-size:16px;margin:5px 0}
+ background:#0d1734;color:#eef2ff;font-size:16px;margin:5px 0;font-family:inherit}
 button{background:#f5c451;color:#171106;border:0;border-radius:10px;padding:12px 18px;
- font-size:16px;font-weight:700;cursor:pointer}
+ font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
 button.sec{background:#1d2c5c;color:#eef2ff}button.danger{background:#b3261e;color:#fff}
 button:disabled{opacity:.5}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
@@ -779,6 +779,9 @@ img.out,video.out{width:100%;border-radius:14px;margin-top:10px}
 def page(title, body):
     return ("<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<link rel='preconnect' href='https://fonts.googleapis.com'>"
+            "<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>"
+            "<link href='https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap' rel='stylesheet'>"
             "<title>" + html.escape(title) + "</title><style>" + CSS +
             "</style></head><body>" + body + "</body></html>")
 
