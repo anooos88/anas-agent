@@ -254,43 +254,95 @@ def tasks_today(uid):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a): raise RuntimeError("redirect refused")
 
+class ModelError(RuntimeError):
+    """OpenMinds refused/failed before producing a reply. Message is
+    already plain Arabic for the subscriber; never carries the raw body."""
+
+def friendly_model_error(status, body, model):
+    """Translate an OpenMinds error into what the subscriber must do.
+    Raw bodies are Chinese/English JSON and read as a ban or a broken
+    key (seen live 2026-12-20: sol_daily_limit, 503 unavailable)."""
+    text = (body or "").lower()
+    other = "gpt-6-astra" if model == "gpt-6.1-sol" else "gpt-6.1-sol"
+    if "sol_daily_limit" in text or "daily_limit" in text or "全站额度" in (body or ""):
+        return (f"نفدت حصة {model} اليومية على موقع OpenMinds كله اليوم، "
+                "ليست حصتك وحدك ولا علاقة لها بمفتاحك أو اشتراكك. "
+                f"تتجدد الساعة 19:00 بتوقيت دمشق. جرّب زر {other} الآن، "
+                "أو أعد المحاولة بعد 19:00.")
+    if "insufficient_balance" in text or "insufficient balance" in text:
+        return ("رصيدك في OpenMinds فارغ. ادخل حسابك في موقع OpenMinds "
+                "وطالب بالحصة اليومية، ثم أعد المحاولة هنا.")
+    if status in (401, 403) and any(k in text for k in
+            ("invalid", "unauthorized", "api key", "api_key", "authentication")):
+        return ("رفض OpenMinds مفتاحك. تأكد أنك نسخته كاملاً من حسابك "
+                "في الموقع، ثم احفظه من جديد في حسابك هنا.")
+    if status == 429 or "rate_limit" in text or "rate limit" in text:
+        return ("طلبات كثيرة بسرعة عند OpenMinds الآن. انتظر دقيقة "
+                "ثم أعد المحاولة.")
+    if status in (502, 503, 504) or "temporarily unavailable" in text \
+            or "service unavailable" in text:
+        return (f"نموذج {model} متوقف مؤقتاً عند OpenMinds الآن، "
+                "وليس خطأ في مفتاحك أو اشتراكك. أعد المحاولة بعد قليل "
+                f"أو جرّب زر {other}.")
+    return (f"حدث خطأ عند OpenMinds (HTTP {status}). أعد المحاولة بعد "
+            f"قليل أو جرّب زر {other}.")
+
 def model_call(user, model, instructions, user_text, timeout=300):
     payload = {"model": model, "instructions": instructions, "input": user_text,
                "stream": True, "max_output_tokens": 4000}
-    req = urllib.request.Request(BASE + "/responses", data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "codex-cli/0.156.0",
-                 "Accept": "text/event-stream"}, method="POST")
-    if TEST_VAULT_USER and user["username"] == TEST_VAULT_USER:
-        import sys; sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
-        from dynamic_credentials import add_surrogate_to_request
-        add_surrogate_to_request(req, "custom.openminds", allowed_hosts=["openminds.one"])
-    elif user["api_key_enc"]:
-        req.add_header("Authorization", "Bearer " + decrypt_secret(user["api_key_enc"]))
-    else:
-        raise RuntimeError("أدخل مفتاح OpenMinds الخاص بك أولاً من إعدادات حسابك")
-    parts, usage = [], {}
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as r:
-            for raw in r:
-                line = raw.decode("utf-8", "replace").strip()
-                if not line.startswith("data:"): continue
-                data = line[5:].strip()
-                if data == "[DONE]": break
-                try: ev = json.loads(data)
-                except json.JSONDecodeError: continue
-                if ev.get("type") == "response.output_text.delta":
-                    parts.append(ev.get("delta", ""))
-                elif ev.get("type") in ("response.completed", "response.incomplete"):
-                    usage = (ev.get("response") or {}).get("usage") or {}
-                    if not parts:
-                        for item in (ev.get("response") or {}).get("output") or []:
-                            for b in item.get("content") or []:
-                                if b.get("text"): parts.append(b["text"])
-                elif ev.get("type") in ("error", "response.failed"):
-                    raise RuntimeError("خطأ من النموذج: " + json.dumps(ev, ensure_ascii=False)[:400])
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code}: " + e.read().decode("utf-8", "replace")[:600])
-    return "".join(parts), usage
+    def build_req():
+        req = urllib.request.Request(BASE + "/responses",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json",
+                     "User-Agent": "codex-cli/0.156.0",
+                     "Accept": "text/event-stream"}, method="POST")
+        if TEST_VAULT_USER and user["username"] == TEST_VAULT_USER:
+            import sys; sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
+            from dynamic_credentials import add_surrogate_to_request
+            add_surrogate_to_request(req, "custom.openminds",
+                                     allowed_hosts=["openminds.one"])
+        elif user["api_key_enc"]:
+            req.add_header("Authorization",
+                           "Bearer " + decrypt_secret(user["api_key_enc"]))
+        else:
+            raise ModelError("أدخل مفتاح OpenMinds الخاص بك أولاً من إعدادات حسابك")
+        return req
+    for attempt in (1, 2):
+        parts, usage = [], {}
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(
+                    build_req(), timeout=timeout) as r:
+                for raw in r:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"): continue
+                    data = line[5:].strip()
+                    if data == "[DONE]": break
+                    try: ev = json.loads(data)
+                    except json.JSONDecodeError: continue
+                    if ev.get("type") == "response.output_text.delta":
+                        parts.append(ev.get("delta", ""))
+                    elif ev.get("type") in ("response.completed", "response.incomplete"):
+                        usage = (ev.get("response") or {}).get("usage") or {}
+                        if not parts:
+                            for item in (ev.get("response") or {}).get("output") or []:
+                                for b in item.get("content") or []:
+                                    if b.get("text"): parts.append(b["text"])
+                    elif ev.get("type") in ("error", "response.failed"):
+                        raise ModelError(friendly_model_error(
+                            503, json.dumps(ev, ensure_ascii=False), model))
+            return "".join(parts), usage
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")[:600]
+            # one quiet retry for a transient outage only; quota, balance
+            # and key errors will not heal in seconds and must not re-spend
+            if attempt == 1 and e.code in (502, 503, 504):
+                time.sleep(10); continue
+            raise ModelError(friendly_model_error(e.code, body, model))
+        except urllib.error.URLError:
+            if attempt == 1:
+                time.sleep(10); continue
+            raise ModelError("تعذّر الوصول إلى OpenMinds الآن. "
+                             "أعد المحاولة بعد قليل.")
 
 
 # ---------- external object storage (S3-compatible: R2 / Supabase) ----------
@@ -682,12 +734,16 @@ def run_task(tid, user, goal, model):
         task["steps"].append({"kind": "error", "text": str(e)}); return
     work = user_work(user["id"]); tools = make_tools(work, user["id"])
     def log(kind, text): task["steps"].append({"kind": kind, "text": str(text)[:4000]})
+    model_replied = False
     try:
         transcript = f"الهدف: {goal}\n"
         for step in range(1, MAX_STEPS + 1):
             task["status"] = f"خطوة {step}/{MAX_STEPS}: يفكر"
             reply, usage = model_call(user, model, SYSTEM, transcript)
-            if usage: log("usage", f"tokens: {usage.get('total_tokens','?')}")
+            model_replied = True
+            if usage:
+                task["tokens"] = task.get("tokens", 0) + int(usage.get("total_tokens") or 0)
+                log("usage", f"tokens: {usage.get('total_tokens','?')}")
             action = parse_action(reply)
             if action is None:
                 log("repair", "رد غير صالح، طلب إصلاح")
@@ -695,7 +751,8 @@ def run_task(tid, user, goal, model):
             if "final" in action:
                 task["result"] = action["final"]; task["status"] = "اكتمل"; log("final", action["final"])
                 h = load_history(user["id"])
-                h.append({"goal": goal, "model": model, "result": action["final"], "t": time.time()})
+                h.append({"goal": goal, "model": model, "result": action["final"],
+                          "t": time.time(), "tokens": task.get("tokens", 0)})
                 save_history(user["id"], h)
                 return
             tool, args = action.get("tool"), action.get("args") or {}
@@ -719,7 +776,19 @@ def run_task(tid, user, goal, model):
         task["result"] = "وصل الوكيل حد الخطوات دون إنهاء."
         task["status"] = "توقف عند حد الخطوات"; log("final", task["result"])
     except Exception as e:
-        task["status"] = "خطأ"; task["result"] = str(e); log("error", e)
+        msg = str(e)
+        if isinstance(e, ModelError) and not model_replied:
+            # the model never started, so this attempt must not eat one
+            # of the subscriber's daily tasks
+            try:
+                with db() as c:
+                    c.execute("UPDATE task_counts SET n=CASE WHEN n>0 THEN n-1 ELSE 0 END "
+                              "WHERE user_id=? AND day=?",
+                              (user["id"], time.strftime("%Y-%m-%d")))
+                msg += " لم تُحسب هذه المحاولة من حد مهامك اليومي لأن النموذج لم يبدأ."
+            except Exception:
+                pass
+        task["status"] = "خطأ"; task["result"] = msg; log("error", msg)
     finally:
         try: sync_workspace(user["id"])
         except Exception as e: log("error", f"مزامنة التخزين: {e}")
@@ -736,12 +805,49 @@ textarea,input,select{width:100%;box-sizing:border-box;background:#020617;color:
 .tool{color:#93c5fd}.obs{color:#94a3b8}.final{color:#6ee7b7}.error,.approval{color:#fca5a5}.usage{color:#64748b}
 a{color:#7dd3fc}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px;border-bottom:1px solid #1f2937;text-align:right}
-.badge{padding:2px 9px;border-radius:999px;font-size:12px}.ok{background:#14532d;color:#bbf7d0}.off{background:#450a0a;color:#fecaca}"""
+.badge{padding:2px 9px;border-radius:999px;font-size:12px}.ok{background:#14532d;color:#bbf7d0}.off{background:#450a0a;color:#fecaca}
+body.chat{padding:0;max-width:none;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0a1128}
+.topbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#0a1128}
+.topbar .title{font-size:16px;font-weight:800;margin-inline-end:auto}
+.modelswitch{display:flex;background:#111c3a;border:1px solid #26355e;border-radius:999px;padding:3px;gap:2px}
+.modelswitch button{border-radius:999px;padding:7px 14px;font-size:13px;background:transparent;color:#cbd5e1}
+.modelswitch button.on{background:#2563eb;color:#fff;outline:none;box-shadow:0 0 12px #2563eb66}
+.topbar button,.topbar a.btn{padding:8px 12px;font-size:13px}
+a.btn{background:#111c3a;color:#e2e8f0;border:1px solid #26355e;border-radius:999px;text-decoration:none;font-weight:700}
+.counter{margin:4px 12px 8px;padding:10px 14px;background:linear-gradient(135deg,#1c1917,#292524);border:1px solid #b45309;border-radius:16px;color:#fbbf24;font-size:13px;font-weight:700;max-width:796px;width:calc(100% - 24px);align-self:center;box-sizing:border-box}
+.counter .row2{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.counter span{white-space:nowrap}
+.counter .bar{height:5px;background:#44403c;border-radius:999px;margin-top:8px;overflow:hidden}
+.counter .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b45309,#fbbf24);border-radius:999px;transition:width .4s}
+#msgs{flex:1;overflow-y:auto;padding:8px 16px 18px;display:flex;flex-direction:column;gap:22px;max-width:820px;width:100%;margin:auto;box-sizing:border-box}
+.msg{line-height:2;font-size:15px;white-space:pre-wrap;word-break:break-word;width:100%}
+.msg .who{font-size:12px;color:#94a3b8;font-weight:700;margin-bottom:4px}
+.msg.user{background:#16224a;border:1px solid #26355e;border-radius:18px;padding:12px 16px;color:#e2e8f0}
+.msg.agent{background:none;border:none;padding:0 2px;color:#f1f5f9}
+.msg.agent .who{color:#7dd3fc}
+.msg.sys{background:#1c1917;border:1px solid #b45309;color:#fde68a;border-radius:14px;padding:12px 16px;text-align:center;font-size:14px}
+.msg .steplog{margin-top:12px;background:#0f1a38;border:1px solid #26355e;border-radius:14px;padding:10px 14px;font-size:12.5px;line-height:1.9}
+.msg .steplog .head{color:#6ee7b7;font-weight:800}
+.composer{display:flex;gap:8px;align-items:flex-end;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#0a1128;max-width:820px;width:100%;margin:auto;box-sizing:border-box}
+.composer textarea{flex:1;margin:0;resize:none;max-height:130px;border-radius:999px;padding:13px 18px;background:#111c3a;border-color:#26355e}
+.send{width:48px;height:48px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;padding:0;background:#2563eb}
+.send svg{width:22px;height:22px;transform:scaleX(-1)}
+.drawer{display:none;background:#111c3a;border:1px solid #26355e;border-radius:16px;margin:0 12px 8px;padding:12px 14px;max-width:796px;width:calc(100% - 24px);align-self:center;box-sizing:border-box}
+.drawer.open{display:block}
+.filebar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.filebtn{display:inline-flex;align-items:center;gap:7px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:999px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:13px}
+.filebtn svg{width:16px;height:16px}
+.filebtn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+#chosen{color:#fbbf24;font-size:13px}
+#files{font-size:13px;line-height:2.1}
+#approve{display:none;margin:0 12px 10px;background:#1c1917;border:1px solid #b45309;border-radius:14px;padding:12px}
+"""
 
-def page(title, body):
+def page(title, body, cls=""):
     return (f'<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{title}</title><style>{CSS}</style></head><body>{body}</body></html>')
+            f'<title>{title}</title><style>{CSS}</style></head>'
+            f'<body class="{cls}">{body}</body></html>')
 
 AUTH_PAGE = page("وكيل أنس", """
 <div class="card"><b style="font-size:20px">خدمة الوكيل الخاص</b>
@@ -762,61 +868,112 @@ if(s==200)location='/app';else alert(d.error);}
 </script>""")
 
 APP_PAGE = page("وكيلي", """
-<div class="card"><b style="font-size:19px">وكيلي الخاص</b>
-<span id="sub" class="badge ok" style="float:left"></span>
-<div class="row" style="margin-top:12px">
-<button id="m-sol" class="on" onclick="setModel('gpt-6.1-sol')">gpt-6.1-sol</button>
-<button id="m-astra" class="alt" onclick="setModel('gpt-6-astra')">gpt-6-astra</button>
-<button class="alt" onclick="logout()">خروج</button></div></div>
-<div class="card" id="locked" style="display:none;border-color:#b45309">
-<b>🔒 اشتراكك غير مفعَّل</b><p>ادفع ثم أخبر المدير ليُفعِّل لك 24 ساعة. ملفاتك ومفتاحك محفوظان.</p></div>
-<div class="card"><textarea id="goal" rows="3" placeholder="اكتب مهمتك هنا..."></textarea>
-<button style="width:100%;margin-top:8px" onclick="run()">تشغيل الوكيل</button>
-<div id="status" style="color:#94a3b8;margin-top:8px"></div></div>
-<div class="card" id="approve" style="display:none;border-color:#b45309">
-<b>⚠️ فعل حساس يحتاج موافقتك</b><div id="approveWhy" style="margin:8px 0"></div>
+<div class="topbar"><span class="title">وكيلي الخاص</span>
+<span class="modelswitch"><button id="m-sol" class="on" onclick="setModel('gpt-6.1-sol')">gpt-6.1-sol</button>
+<button id="m-astra" onclick="setModel('gpt-6-astra')">gpt-6-astra</button></span>
+<button class="alt" onclick="toggleFiles()">الملفات</button>
+<a class="btn" href="/settings">الإعدادات</a>
+<button class="alt" onclick="logout()">خروج</button></div>
+<div class="counter"><div class="row2"><span id="cTasks">مهام اليوم: —</span>
+<span id="cSub">الاشتراك: —</span><span id="cTokens">آخر مهمة: — رمز</span></div>
+<div class="bar"><i id="cBar"></i></div></div>
+<div class="drawer" id="drawer"><b>ملفاتي</b>
+<div id="files">جار التحميل...</div>
+<div class="filebar">
+<label class="filebtn" for="up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>اختيار ملف</label>
+<input type="file" id="up" accept="*/*" style="display:none" onchange="chosenName()">
+<span id="chosen"></span>
+<button class="filebtn primary" onclick="upload()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>رفع</button>
+<button class="filebtn" onclick="loadFiles()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>تحديث</button>
+</div></div>
+<div id="msgs"><div class="msg agent"><div class="who">وكيل ذكي</div>مرحباً، أنا وكيلك الخاص. اكتب مهمتك في الأسفل، وسأنفذها داخل مساحة ملفاتك المعزولة وأعرض خطواتي هنا.</div></div>
+<div id="approve"><b>⚠️ فعل حساس يحتاج موافقتك</b><div id="approveWhy" style="margin:8px 0"></div>
 <div class="row"><button onclick="decide(true)">أوافق</button>
-<button class="alt" onclick="decide(false)">أرفض</button></div></div>
-<div class="card"><b>سجل الخطوات</b><div id="log">لا مهام بعد.</div></div>
-<div class="card"><b>ملفاتي</b><div id="files" style="font-size:13px;line-height:2"></div>
-<div class="row"><input type="file" id="up"><button class="alt" onclick="upload()">رفع</button>
-<button class="alt" onclick="loadFiles()">تحديث</button></div></div>
+<button class="danger" onclick="decide(false)">أرفض</button></div></div>
+<div class="composer"><textarea id="goal" rows="2" placeholder="اكتب رسالتك أو اطلب من الوكيل تنفيذ مهمة..."
+onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();run();}"></textarea>
+<button class="send" title="تشغيل الوكيل" onclick="run()"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8z"/></svg></button></div>
+<script>
+let model='gpt-6.1-sol',tid=null,agentMsg=null;
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function addMsg(cls,html){const d=document.createElement('div');d.className='msg '+cls;
+d.innerHTML=html;const m=document.getElementById('msgs');m.appendChild(d);m.scrollTop=m.scrollHeight;return d;}
+function setModel(m){model=m;
+document.getElementById('m-sol').className=model.endsWith('sol')?'on':'alt';
+document.getElementById('m-astra').className=model.endsWith('astra')?'on':'alt';}
+async function me(){const r=await fetch('/api/me');if(r.status!=200){location='/';return;}
+const d=await r.json();
+document.getElementById('cTasks').textContent='مهام اليوم: '+d.tasks_today+' / '+d.daily_task_cap;
+document.getElementById('cSub').textContent=d.active?
+'الاشتراك حتى '+new Date(d.expires_at*1000).toLocaleString('ar'):'الاشتراك غير مفعَّل';
+document.getElementById('cTokens').textContent='آخر مهمة: '+(d.last_tokens||0)+' رمز';
+document.getElementById('cBar').style.width=(d.daily_task_cap?Math.min(100,100*d.tasks_today/d.daily_task_cap):0)+'%';
+if(!d.active&&!window._lockedShown){window._lockedShown=1;
+addMsg('sys','🔒 اشتراكك غير مفعَّل. ادفع ثم أخبر المدير ليُفعِّل لك 24 ساعة. ملفاتك ومفتاحك محفوظان.');}
+if(!d.has_key&&!window._keyShown){window._keyShown=1;
+addMsg('sys','لا مفتاح OpenMinds بعد. ضع مفتاحك الخاص من <a href="/settings">صفحة الإعدادات</a> ليعمل الوكيل.');}}
+async function run(){const box=document.getElementById('goal');const goal=box.value.trim();if(!goal)return;
+const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({goal,model})});
+const d=await r.json();if(d.error){addMsg('sys',esc(d.error));return;}
+addMsg('user','<div class="who">أنت</div>'+esc(goal));box.value='';tid=d.id;
+agentMsg=addMsg('agent','<div class="who">'+esc(model)+' • وكيل ذكي</div>يعمل...');poll();}
+async function poll(){if(!tid)return;const r=await fetch('/api/task/'+tid);const d=await r.json();
+if(agentMsg){const finals=d.steps.filter(s=>s.kind==='final'||s.kind==='error');
+const rest=d.steps.filter(s=>s.kind!=='final'&&s.kind!=='error');
+agentMsg.innerHTML='<div class="who">'+esc(model)+' • وكيل ذكي</div>'+
+(finals.length?finals.map(s=>esc(s.text)).join('\n'):'يعمل...')+
+(rest.length?'<div class="steplog"><div class="head">'+esc(d.status)+
+(d.tokens?' • '+d.tokens+' رمز':'')+'</div>'+rest.map(s=>
+'<div class="'+s.kind+'">'+esc(s.text)+'</div>').join('')+'</div>':'');
+const m=document.getElementById('msgs');m.scrollTop=m.scrollHeight;}
+const ap=document.getElementById('approve');
+if(d.pending){ap.style.display='block';document.getElementById('approveWhy').textContent=d.pending.why;}
+else ap.style.display='none';
+if(d.status!=='اكتمل'&&d.status!=='خطأ'&&!d.status.startsWith('توقف'))setTimeout(poll,1200);
+else{loadFiles();me();}}
+async function decide(ok){await fetch('/api/approve/'+tid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ok})});poll();}
+function toggleFiles(){document.getElementById('drawer').classList.toggle('open');loadFiles();}
+async function loadFiles(){const r=await fetch('/api/files');const d=await r.json();
+document.getElementById('files').innerHTML=(d.files||[]).map(f=>
+'<a href="/api/download?path='+encodeURIComponent(f)+'">'+esc(f)+'</a>').join('<br>')||'فارغة';}
+function chosenName(){const f=document.getElementById('up').files[0];
+document.getElementById('chosen').textContent=f?f.name:'';}
+async function upload(){const f=document.getElementById('up').files[0];
+if(!f){document.getElementById('chosen').textContent='اختر ملفاً أولاً';return;}
+const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});
+const d=await r.json();
+document.getElementById('chosen').textContent=d.error?d.error:'رُفع: '+f.name;
+loadFiles();}
+async function logout(){await fetch('/api/logout',{method:'POST'});location='/';}
+me();loadFiles();
+</script>""", cls="chat")
+
+SETTINGS_PAGE = page("الإعدادات", """
+<div class="card"><b style="font-size:19px">إعدادات حسابي</b>
+<a class="btn" style="float:left" href="/app">عودة للدردشة</a>
+<div id="acct" style="color:#94a3b8;margin-top:10px"></div></div>
 <div class="card"><b>مفتاح OpenMinds الخاص بي</b>
 <div id="keyState" style="color:#94a3b8;margin:6px 0"></div>
 <input id="key" type="password" placeholder="الصق مفتاحك هنا (يُخزن مشفراً ولا يراه المدير)">
 <div class="row" style="margin-top:8px"><button onclick="saveKey()">حفظ المفتاح</button>
-<button class="danger" onclick="delKey()">حذف المفتاح</button></div></div>
+<button class="danger" onclick="delKey()">حذف المفتاح</button></div>
+<p style="color:#64748b;font-size:12px">مفتاحك من حسابك أنت في OpenMinds، وحصته واستهلاكه عليك.
+لا تشاركه مع أحد، ولا تضعه إلا هنا.</p></div>
+<div class="card"><button class="alt" style="width:100%" onclick="logout()">تسجيل الخروج</button></div>
 <script>
-let model='gpt-6.1-sol',tid=null;
-function setModel(m){model=m;mSol();}function mSol(){
-document.getElementById('m-sol').className=model.endsWith('sol')?'on':'alt';
-document.getElementById('m-astra').className=model.endsWith('astra')?'on':'alt';}
 async function me(){const r=await fetch('/api/me');if(r.status!=200){location='/';return;}
-const d=await r.json();const sub=document.getElementById('sub');
-if(d.active){sub.textContent='مفعَّل حتى '+new Date(d.expires_at*1000).toLocaleString('ar');sub.className='badge ok';}
-else{sub.textContent='غير مفعَّل';sub.className='badge off';document.getElementById('locked').style.display='block';}
+const d=await r.json();
+document.getElementById('acct').textContent=d.username+' • '+(d.active?
+'اشتراك مفعَّل حتى '+new Date(d.expires_at*1000).toLocaleString('ar'):'اشتراك غير مفعَّل')+
+' • مهام اليوم '+d.tasks_today+' / '+d.daily_task_cap;
 document.getElementById('keyState').textContent=d.has_key?'المفتاح محفوظ مشفراً ✓':'لا مفتاح بعد';}
-async function run(){const goal=document.getElementById('goal').value.trim();if(!goal)return;
-const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({goal,model})});
-const d=await r.json();if(d.error){alert(d.error);return;}tid=d.id;poll();}
-async function poll(){if(!tid)return;const r=await fetch('/api/task/'+tid);const d=await r.json();
-document.getElementById('status').textContent=d.status;
-document.getElementById('log').innerHTML=d.steps.map(s=>'<div class="'+s.kind+'">'+s.text.replace(/</g,'&lt;')+'</div>').join('')||'يعمل...';
-const ap=document.getElementById('approve');
-if(d.pending){ap.style.display='block';document.getElementById('approveWhy').textContent=d.pending.why;}
-else ap.style.display='none';
-if(d.status!=='اكتمل'&&d.status!=='خطأ'&&!d.status.startsWith('توقف'))setTimeout(poll,1200);else loadFiles();}
-async function decide(ok){await fetch('/api/approve/'+tid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ok})});poll();}
-async function loadFiles(){const r=await fetch('/api/files');const d=await r.json();
-document.getElementById('files').innerHTML=(d.files||[]).map(f=>'<a href="/api/download?path='+encodeURIComponent(f)+'">'+f+'</a>').join('<br>')||'فارغة';}
-async function upload(){const f=document.getElementById('up').files[0];if(!f)return;
-await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});loadFiles();}
 async function saveKey(){const k=document.getElementById('key').value.trim();if(!k)return;
 const r=await fetch('/api/key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k})});
 const d=await r.json();alert(d.error||'حُفظ المفتاح مشفراً');document.getElementById('key').value='';me();}
-async function delKey(){await fetch('/api/key/delete',{method:'POST'});me();}
+async function delKey(){if(!confirm('حذف مفتاحك من الخدمة؟'))return;
+await fetch('/api/key/delete',{method:'POST'});me();}
 async function logout(){await fetch('/api/logout',{method:'POST'});location='/';}
-me();loadFiles();
+me();
 </script>""")
 
 ADMIN_PAGE = page("الإدارة", """
@@ -906,6 +1063,9 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/app":
             s = session(self)
             return self.send_body(APP_PAGE if s and s[0] == "user" else AUTH_PAGE)
+        if u.path == "/settings":
+            s = session(self)
+            return self.send_body(SETTINGS_PAGE if s and s[0] == "user" else AUTH_PAGE)
         if u.path == "/admin/login": return self.send_body(ADMIN_LOGIN)
         if u.path == "/admin":
             s = session(self)
@@ -913,8 +1073,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/me":
             user = self.require_user()
             if not user: return
+            hist = load_history(user["id"])
             return self.json({"username": user["username"], "active": is_active(user),
-                              "expires_at": user["expires_at"], "has_key": bool(user["api_key_enc"])})
+                              "expires_at": user["expires_at"], "has_key": bool(user["api_key_enc"]),
+                              "tasks_today": tasks_today(user["id"]),
+                              "daily_task_cap": int(setting("daily_task_cap", "40")),
+                              "last_tokens": (hist[-1].get("tokens", 0) if hist else 0)})
         if u.path == "/api/files":
             user = self.require_user()
             if not user: return
@@ -952,6 +1116,7 @@ class H(BaseHTTPRequestHandler):
             t = TASKS.get(u.path.rsplit("/", 1)[1])
             if not t or t["owner"] != user["id"]: return self.json({"error": "لا مهمة"}, 404)
             return self.json({"status": t["status"], "steps": t["steps"],
+                              "tokens": t.get("tokens", 0),
                               "pending": ({"why": t["pending"]["why"]} if t["pending"] else None),
                               "result": t["result"]})
         if u.path == "/api/admin/overview":
@@ -1104,7 +1269,7 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO task_counts VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET n=n+1",
                               (user["id"], today))
                 TASK_SEQ[0] += 1; tid = str(TASK_SEQ[0])
-            TASKS[tid] = {"owner": user["id"], "status": "يبدأ", "steps": [], "pending": None, "result": None}
+            TASKS[tid] = {"owner": user["id"], "status": "يبدأ", "steps": [], "pending": None, "result": None, "tokens": 0}
             threading.Thread(target=run_task, args=(tid, dict(user), goal, model), daemon=True).start()
             return self.json({"id": tid})
         if u.path.startswith("/api/approve/"):

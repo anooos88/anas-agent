@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""UI upgrade tests: full-page chat, settings page, usage counter.
+Dummy user/key only, model_call stubbed. Run: python3 tests/test_ui.py
+"""
+import json, os, sys, tempfile, threading, time, unittest
+import urllib.request, urllib.error
+from http.cookiejar import CookieJar
+from pathlib import Path
+
+TMP = tempfile.mkdtemp(prefix="anas-agent-ui-")
+os.environ["AGENT_DATA"] = TMP
+os.environ["ADMIN_PASSWORD"] = "dummy-admin-password"
+os.environ["ENCRYPTION_KEY"] = "dummy-encryption-key-for-tests-only"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import app  # noqa: E402
+
+
+def http_client(base):
+    cj = CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+    def call(method, path, body=None, raw=None):
+        data = raw if raw is not None else (
+            json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(base + path, data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with opener.open(req, timeout=10) as r:
+                payload = r.read()
+                try: return r.status, json.loads(payload)
+                except Exception: return r.status, payload.decode()
+        except urllib.error.HTTPError as e:
+            payload = e.read()
+            try: return e.code, json.loads(payload)
+            except Exception: return e.code, payload.decode()
+    return call
+
+
+class UiUpgrade(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app.init_db()
+        cls.server = app.ThreadingHTTPServer(("127.0.0.1", 0), app.H)
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.u = staticmethod(http_client(cls.base))
+        cls.admin = staticmethod(http_client(cls.base))
+        s, _ = cls.u("POST", "/api/register",
+                     {"username": "uiuser", "password": "ui-password-123"})
+        assert s == 200, s
+        with app.db() as c:
+            cls.uid = c.execute("SELECT id FROM users WHERE username='uiuser'"
+                                ).fetchone()["id"]
+        cls.admin("POST", "/api/admin/login", {"password": "dummy-admin-password"})
+        cls.admin("POST", "/api/admin/activate",
+                  {"user_id": cls.uid, "amount": "0", "note": "test"})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def test_chat_page_full_page_no_key_section(self):
+        s, html = self.u("GET", "/app")
+        self.assertEqual(s, 200)
+        for marker in ('class="chat"', 'id="msgs"', 'class="composer"',
+                       'class="counter"', 'id="cTasks"', 'id="cTokens"',
+                       'href="/settings"', 'اختيار ملف', 'id="chosen"',
+                       'class="filebtn primary"', 'class="modelswitch"',
+                       'msg agent', 'accept="*/*"', 'id="cBar"', 'steplog'):
+            self.assertIn(marker, html)
+        self.assertNotIn('id="key"', html)          # key moved to settings
+        self.assertNotIn('حفظ المفتاح', html)
+        self.assertNotIn('bubble', html)              # no SMS bubbles
+        self.assertNotIn('type="file" id="up"><button', html)  # no white native btn row
+
+    def test_settings_page_has_key_management(self):
+        s, html = self.u("GET", "/settings")
+        self.assertEqual(s, 200)
+        for marker in ('id="key"', 'حفظ المفتاح', 'حذف المفتاح', 'href="/app"'):
+            self.assertIn(marker, html)
+        anon = http_client(self.base)
+        s, html = anon("GET", "/settings")
+        self.assertIn('تسجيل الدخول', html)  # logged-out gets auth page
+
+    def test_counter_and_key_flow_and_task_tokens(self):
+        s, d = self.u("GET", "/api/me")
+        self.assertEqual((d["tasks_today"], d["daily_task_cap"], d["last_tokens"]),
+                         (0, 40, 0))
+        self.assertFalse(d["has_key"])
+        s, _ = self.u("POST", "/api/key", {"key": "dummy-ui-key-123456"})
+        self.assertEqual(s, 200)
+        s, d = self.u("GET", "/api/me")
+        self.assertTrue(d["has_key"])
+
+        orig = app.model_call
+        app.model_call = lambda *a, **k: (
+            '{"final":"تمت المهمة التجريبية"}', {"total_tokens": 175})
+        try:
+            s, d = self.u("POST", "/api/run",
+                          {"goal": "مرحبا", "model": "gpt-6-astra"})
+            self.assertEqual(s, 200, d)
+            tid = d["id"]
+            for _ in range(50):
+                s, t = self.u("GET", "/api/task/" + tid)
+                if t["status"] in ("اكتمل", "خطأ"):
+                    break
+                time.sleep(0.1)
+        finally:
+            app.model_call = orig
+        self.assertEqual(t["status"], "اكتمل")
+        self.assertEqual(t["tokens"], 175)
+        s, d = self.u("GET", "/api/me")
+        self.assertEqual(d["tasks_today"], 1)       # counter updated
+        self.assertEqual(d["last_tokens"], 175)     # last-task tokens
+
+        s, _ = self.u("POST", "/api/key/delete")
+        self.assertEqual(s, 200)
+        s, d = self.u("GET", "/api/me")
+        self.assertFalse(d["has_key"])
+
+    def test_file_upload_list_download(self):
+        s, d = self.u("POST", "/api/upload?name=note.txt", raw=b"ui-file-body")
+        self.assertEqual(s, 200, d)
+        s, d = self.u("GET", "/api/files")
+        self.assertIn("note.txt", d["files"])
+        s, data = self.u("GET", "/api/download?path=note.txt")
+        self.assertEqual(data, "ui-file-body")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
