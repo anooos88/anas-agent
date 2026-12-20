@@ -62,15 +62,19 @@ class UiUpgrade(unittest.TestCase):
     def test_chat_page_full_page_no_key_section(self):
         s, html = self.u("GET", "/app")
         self.assertEqual(s, 200)
-        for marker in ('class="chat"', 'id="msgs"', 'class="composer"',
-                       'class="counter"', 'id="cTasks"', 'id="cTokens"',
+        for marker in ('class="chat min-h-dvh', 'id="msgs"', 'class="composer ',
+                       'class="counter goldcard', 'id="cTasks"', 'id="cTokens"',
                        'href="/settings"', 'اختيار ملف', 'id="chosen"',
-                       'class="filebtn primary"', 'class="modelswitch"',
+                       'class="filebtn primary"', 'class="modelswitch ',
                        'msg agent', 'accept="*/*"', 'id="cBar"', 'steplog',
-                       'class="counter"', 'تجديد', 'class="chips"',
-                       'class="disclaimer"', 'function md(', 'datediv',
-                       '0 من 40', 'class="attach"', 'إعادة المحاولة',
-                       'تم تنفيذ', 'class="avatar"', 'subbar'):
+                       'تجديد', 'class="chips ',
+                       'class="disclaimer ', 'function md(', 'datediv',
+                       '0 من 40', 'class="attach ', 'إعادة المحاولة',
+                       'تم تنفيذ', 'class="avatar"', 'subbar',
+                       # golden variant 1: Tailwind inlined, font, sidebar
+                       'Tailwind CSS', 'IBM Plex Sans Arabic', 'goldcard',
+                       'hidden lg:flex', 'id="sTasks"', 'id="sBar"',
+                       'محادثة جديدة', 'modelon'):
             self.assertIn(marker, html)
         self.assertNotIn('مهام اليوم: —', html)   # counter never dashes
         self.assertNotIn('الاشتراك: —', html)
@@ -90,7 +94,7 @@ class UiUpgrade(unittest.TestCase):
         self.assertNotIn("split('\n')", script)  # literal newline in JS string
         for fn in ("me", "run", "poll", "renew", "fillGoal", "toggleFiles",
                    "logout", "decide", "upload", "chosenName", "loadFiles",
-                   "setModel", "addUser", "md", "copyText"):
+                   "setModel", "addUser", "md", "copyText", "newChat"):
             self.assertIn(f"function {fn}(", script, fn)
         # counter placeholders are real values, never the old dashes
         self.assertNotIn('id="cTasks">—', html)

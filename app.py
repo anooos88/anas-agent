@@ -917,9 +917,10 @@ details.steplog summary{cursor:pointer;list-style:none}
 details.steplog summary::-webkit-details-marker{display:none}
 .msg .steplog .full{margin-top:8px;border-top:1px solid #22386e;padding-top:8px;white-space:pre-wrap;word-break:break-word}
 @media (max-width:480px){.modelswitch button{padding:8px 12px;font-size:13px}
-.counter{padding:12px 12px 10px}.counter .crow{gap:9px}.counter .bolt{width:38px;height:38px;font-size:18px}
-.counter .big{font-size:17px}.counter .sub .big{font-size:13.5px}.counter .bar{width:104px}
-.renewbtn{padding:7px 10px;font-size:12.5px}.composer textarea{font-size:13.5px}
+.counter{padding:12px 10px 10px}.counter .crow{gap:8px}.counter .bolt{width:36px;height:36px;font-size:17px}
+.counter .lbl{font-size:11.5px;white-space:nowrap}
+.counter .big{font-size:16px;white-space:nowrap}.counter .sub .big{font-size:13px}.counter .bar{width:86px}
+.renewbtn{padding:7px 8px;font-size:12.5px;white-space:nowrap}.composer textarea{font-size:13.5px}
 #msgs{padding:8px 14px 14px}.msg{font-size:15px}}
 """
 
@@ -947,51 +948,189 @@ async function register(){const[s,d]=await post('/api/register',{username:ru.val
 if(s==200)location='/app';else alert(d.error);}
 </script>""")
 
-APP_PAGE = page("وكيلي", """
-<div class="topbar"><span class="title">وكيلي الخاص</span>
-<span class="modelswitch"><button id="m-sol" class="on" onclick="setModel('gpt-6.1-sol')">✦ gpt-6.1-sol</button>
-<button id="m-astra" onclick="setModel('gpt-6-astra')">gpt-6-astra</button></span>
-<button class="menubtn" title="القائمة" onclick="document.getElementById('menu').classList.toggle('open')">☰</button>
-<div class="menu" id="menu"><button onclick="logout()">تسجيل الخروج</button></div></div>
-<div class="subbar">
-<button class="filesbtn" onclick="toggleFiles()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>الملفات</button>
-<a href="/settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z"/></svg>الإعدادات</a></div>
-<div class="counter"><div class="crow">
-<div class="tasks"><div class="bolt">⚡</div><div><div class="lbl">مهام اليوم</div>
-<div class="big" id="cTasks">0 من 40</div>
-<div class="bar"><i id="cBar"></i></div></div></div>
-<div class="vdiv"></div>
-<div class="sub"><div class="lbl"><span class="crown">♛</span> <span id="cSubLbl">اشتراكك ينتهي في</span></div>
-<div class="big" id="cSub">جار التحميل…</div></div>
-<button class="renewbtn" onclick="renew()">تجديد ‹</button></div>
-<div class="tokline" id="cTokens">آخر مهمة: 0 رمز</div></div>
-<div class="drawer" id="drawer"><b>ملفاتي</b>
-<div id="files">جار التحميل...</div>
-<div class="filebar">
-<label class="filebtn" for="up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>اختيار ملف</label>
-<input type="file" id="up" accept="*/*" style="display:none" onchange="chosenName()">
-<span id="chosen"></span>
-<button class="filebtn primary" onclick="upload()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>رفع</button>
-<button class="filebtn" onclick="loadFiles()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>تحديث</button>
-</div></div>
-<div id="msgs"><div class="datediv" id="datediv">اليوم</div>
-<div class="msg agent"><div class="who"><span class="avatar">✦</span>
-<span><span id="welcomeModel">gpt-6.1-sol</span><span class="sub2">وكيل ذكي</span></span></div>
-<div class="body"><p>مرحباً، أنا وكيلك الخاص. اكتب مهمتك في الأسفل، وسأنفذها داخل مساحة ملفاتك المعزولة وأعرض خطواتي هنا.</p></div></div></div>
-<div id="approve"><b>⚠️ فعل حساس يحتاج موافقتك</b><div id="approveWhy" style="margin:8px 0"></div>
-<div class="row"><button onclick="decide(true)">أوافق</button>
-<button class="danger" onclick="decide(false)">أرفض</button></div></div>
-<div class="chips">
-<button class="chip" onclick="fillGoal('أنشئ ملفاً باسم test.txt فيه سطر ترحيب وتحقق منه')">📄 إنشاء ملف والتحقق منه</button>
-<button class="chip" onclick="fillGoal('ابحث في الويب عن أحدث أخبار الذكاء الاصطناعي ولخّصها')">💡 بحث وتلخيص</button>
-<button class="chip" onclick="fillGoal('راجع ملفاتي واقترح تحسيناً واحداً')">📊 مراجعة ملفاتي</button></div>
-<div class="composer"><div class="pill">
-<button class="attach" title="إرفاق ملف" onclick="document.getElementById('up').click()">+</button>
-<textarea id="goal" rows="1" placeholder="اكتب رسالتك أو اطلب من الوكيل تنفيذ مهمة..."
-onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();run();}"></textarea>
-<button class="mic" title="الإدخال الصوتي قريباً" onclick="addMsg('sys','الإدخال الصوتي قريباً، اكتب مهمتك نصاً الآن.')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button></div>
-<button class="send" title="تشغيل الوكيل" onclick="run()"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
-<div class="disclaimer">قد يخطئ الذكاء الاصطناعي، تحقق من المعلومات المهمة.</div>
+# --- Golden variant 1 UI (chosen by Anas 2026-12-20): Tailwind built+inlined,
+# Lucide icons, IBM Plex Sans Arabic, responsive phone + desktop sidebar.
+GOLDEN_CSS = r"""/* Tailwind CSS v3 (built, inlined) */
+*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.19 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.sticky{position:sticky}.bottom-0{bottom:0}.top-0{top:0}.z-20{z-index:20}.mx-auto{margin-left:auto;margin-right:auto}.mb-2{margin-bottom:.5rem}.mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.mt-auto{margin-top:auto}.flex{display:flex}.table{display:table}.hidden{display:none}.\!h-3{height:.75rem!important}.\!h-3\.5{height:.875rem!important}.\!h-4{height:1rem!important}.\!h-6{height:1.5rem!important}.\!h-\[17px\]{height:17px!important}.h-1{height:.25rem}.h-1\.5{height:.375rem}.h-10{height:2.5rem}.h-11{height:2.75rem}.h-9{height:2.25rem}.h-\[22px\]{height:22px}.h-\[52px\]{height:52px}.h-dvh{height:100dvh}.h-full{height:100%}.min-h-dvh{min-height:100dvh}.\!w-3{width:.75rem!important}.\!w-3\.5{width:.875rem!important}.\!w-4{width:1rem!important}.\!w-6{width:1.5rem!important}.\!w-\[17px\]{width:17px!important}.w-10{width:2.5rem}.w-11{width:2.75rem}.w-24{width:6rem}.w-32{width:8rem}.w-72{width:18rem}.w-9{width:2.25rem}.w-\[22px\]{width:22px}.w-\[24\%\]{width:24%}.w-\[52px\]{width:52px}.w-full{width:100%}.w-px{width:1px}.min-w-0{min-width:0}.max-w-3xl{max-width:48rem}.flex-1{flex:1 1 0%}.flex-none{flex:none}.cursor-pointer{cursor:pointer}.list-none{list-style-type:none}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-0\.5{gap:.125rem}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.gap-2\.5{gap:.625rem}.gap-3{gap:.75rem}.gap-4{gap:1rem}.gap-5{gap:1.25rem}.gap-x-2{-moz-column-gap:.5rem;column-gap:.5rem}.self-center{align-self:center}.self-stretch{align-self:stretch}.overflow-x-auto{overflow-x:auto}.overflow-x-hidden{overflow-x:hidden}.whitespace-nowrap{white-space:nowrap}.rounded-2xl{border-radius:1rem}.rounded-\[10px\]{border-radius:10px}.rounded-\[18px\]{border-radius:18px}.rounded-\[20px\]{border-radius:20px}.rounded-\[24px\]{border-radius:24px}.rounded-\[26px\]{border-radius:26px}.rounded-full{border-radius:9999px}.rounded-xl{border-radius:.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-l{border-left-width:1px}.border-r-\[3px\]{border-right-width:3px}.border-\[\#22386e\]{--tw-border-opacity:1;border-color:rgb(34 56 110/var(--tw-border-opacity,1))}.border-\[\#263d7d\]{--tw-border-opacity:1;border-color:rgb(38 61 125/var(--tw-border-opacity,1))}.border-\[\#3585ff99\]{border-color:#3585ff99}.border-\[\#3585ff\]{--tw-border-opacity:1;border-color:rgb(53 133 255/var(--tw-border-opacity,1))}.border-\[\#9a742a\]{--tw-border-opacity:1;border-color:rgb(154 116 42/var(--tw-border-opacity,1))}.border-\[\#a855f799\]{border-color:#a855f799}.border-\[\#a855f7\]{--tw-border-opacity:1;border-color:rgb(168 85 247/var(--tw-border-opacity,1))}.border-\[\#e2e8f0\]{--tw-border-opacity:1;border-color:rgb(226 232 240/var(--tw-border-opacity,1))}.border-\[\#f59e0b\]{--tw-border-opacity:1;border-color:rgb(245 158 11/var(--tw-border-opacity,1))}.border-\[\#ffffff26\]{border-color:#ffffff26}.border-\[\#ffffff40\]{border-color:#ffffff40}.border-emerald-400{--tw-border-opacity:1;border-color:rgb(52 211 153/var(--tw-border-opacity,1))}.bg-\[\#07122ecc\]{background-color:#07122ecc}.bg-\[\#081638b8\]{background-color:#081638b8}.bg-\[\#0a0926cc\]{background-color:#0a0926cc}.bg-\[\#0b0a24b8\]{background-color:#0b0a24b8}.bg-\[\#13234c\]{--tw-bg-opacity:1;background-color:rgb(19 35 76/var(--tw-bg-opacity,1))}.bg-\[\#3a2f16\]{--tw-bg-opacity:1;background-color:rgb(58 47 22/var(--tw-bg-opacity,1))}.bg-\[\#9a742a55\]{background-color:#9a742a55}.bg-\[\#eff6ff\]{--tw-bg-opacity:1;background-color:rgb(239 246 255/var(--tw-bg-opacity,1))}.bg-\[\#f59e0b55\]{background-color:#f59e0b55}.bg-\[\#f8fafcb8\]{background-color:#f8fafcb8}.bg-\[\#fde68a\]{--tw-bg-opacity:1;background-color:rgb(253 230 138/var(--tw-bg-opacity,1))}.bg-\[\#ffffff14\]{background-color:#ffffff14}.bg-\[\#ffffff22\]{background-color:#ffffff22}.bg-\[\#ffffff4055\]{background-color:#ffffff4055}.bg-\[\#ffffff\]{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.bg-transparent{background-color:transparent}.bg-gradient-to-l{background-image:linear-gradient(to left,var(--tw-gradient-stops))}.bg-gradient-to-t{background-image:linear-gradient(to top,var(--tw-gradient-stops))}.from-\[\#050e28\]{--tw-gradient-from:#050e28 var(--tw-gradient-from-position);--tw-gradient-to:rgba(5,14,40,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-\[\#070716\]{--tw-gradient-from:#070716 var(--tw-gradient-from-position);--tw-gradient-to:rgba(7,7,22,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-\[\#22d3ee\]{--tw-gradient-from:#22d3ee var(--tw-gradient-from-position);--tw-gradient-to:rgba(34,211,238,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-\[\#eef2f7\]{--tw-gradient-from:#eef2f7 var(--tw-gradient-from-position);--tw-gradient-to:rgba(238,242,247,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-\[\#ffd873\]{--tw-gradient-from:#ffd873 var(--tw-gradient-from-position);--tw-gradient-to:rgba(255,216,115,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.via-\[\#050e28e8\]{--tw-gradient-to:rgba(5,14,40,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#050e28e8 var(--tw-gradient-via-position),var(--tw-gradient-to)}.via-\[\#070716e8\]{--tw-gradient-to:rgba(7,7,22,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#070716e8 var(--tw-gradient-via-position),var(--tw-gradient-to)}.via-\[\#eef2f7e8\]{--tw-gradient-to:rgba(238,242,247,0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),#eef2f7e8 var(--tw-gradient-via-position),var(--tw-gradient-to)}.to-\[\#a855f7\]{--tw-gradient-to:#a855f7 var(--tw-gradient-to-position)}.to-\[\#b8860b\]{--tw-gradient-to:#b8860b var(--tw-gradient-to-position)}.to-transparent{--tw-gradient-to:transparent var(--tw-gradient-to-position)}.p-1{padding:.25rem}.p-1\.5{padding:.375rem}.p-2{padding:.5rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-3\.5{padding-left:.875rem;padding-right:.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-2\.5{padding-top:.625rem;padding-bottom:.625rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-3\.5{padding-top:.875rem;padding-bottom:.875rem}.py-4{padding-top:1rem;padding-bottom:1rem}.pb-2{padding-bottom:.5rem}.pb-2\.5{padding-bottom:.625rem}.pb-4{padding-bottom:1rem}.pr-3{padding-right:.75rem}.ps-2{padding-inline-start:.5rem}.pt-2{padding-top:.5rem}.pt-3{padding-top:.75rem}.pt-3\.5{padding-top:.875rem}.text-center{text-align:center}.text-\[11\.5px\]{font-size:11.5px}.text-\[13px\]{font-size:13px}.text-\[14\.5px\]{font-size:14.5px}.text-\[15\.5px\]{font-size:15.5px}.text-\[15px\]{font-size:15px}.text-\[19px\]{font-size:19px}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-bold{font-weight:700}.font-semibold{font-weight:600}.leading-5{line-height:1.25rem}.leading-6{line-height:1.5rem}.leading-\[2\.05\]{line-height:2.05}.text-\[\#22d3ee\]{--tw-text-opacity:1;color:rgb(34 211 238/var(--tw-text-opacity,1))}.text-\[\#2563eb\]{--tw-text-opacity:1;color:rgb(37 99 235/var(--tw-text-opacity,1))}.text-\[\#334155\]{--tw-text-opacity:1;color:rgb(51 65 85/var(--tw-text-opacity,1))}.text-\[\#3a2a05\]{--tw-text-opacity:1;color:rgb(58 42 5/var(--tw-text-opacity,1))}.text-\[\#5b9dff\]{--tw-text-opacity:1;color:rgb(91 157 255/var(--tw-text-opacity,1))}.text-\[\#64748b\]{--tw-text-opacity:1;color:rgb(100 116 139/var(--tw-text-opacity,1))}.text-\[\#67e8f9\]{--tw-text-opacity:1;color:rgb(103 232 249/var(--tw-text-opacity,1))}.text-\[\#78350f\]{--tw-text-opacity:1;color:rgb(120 53 15/var(--tw-text-opacity,1))}.text-\[\#7db4ff\]{--tw-text-opacity:1;color:rgb(125 180 255/var(--tw-text-opacity,1))}.text-\[\#8fa3d4\]{--tw-text-opacity:1;color:rgb(143 163 212/var(--tw-text-opacity,1))}.text-\[\#92400e\]{--tw-text-opacity:1;color:rgb(146 64 14/var(--tw-text-opacity,1))}.text-\[\#a5b4d4\]{--tw-text-opacity:1;color:rgb(165 180 212/var(--tw-text-opacity,1))}.text-\[\#aebadd\]{--tw-text-opacity:1;color:rgb(174 186 221/var(--tw-text-opacity,1))}.text-\[\#b45309\]{--tw-text-opacity:1;color:rgb(180 83 9/var(--tw-text-opacity,1))}.text-\[\#b8c2e0\]{--tw-text-opacity:1;color:rgb(184 194 224/var(--tw-text-opacity,1))}.text-\[\#c4b5fd\]{--tw-text-opacity:1;color:rgb(196 181 253/var(--tw-text-opacity,1))}.text-\[\#c7d2f2\]{--tw-text-opacity:1;color:rgb(199 210 242/var(--tw-text-opacity,1))}.text-\[\#d9c48f\]{--tw-text-opacity:1;color:rgb(217 196 143/var(--tw-text-opacity,1))}.text-\[\#dbe2f5\]{--tw-text-opacity:1;color:rgb(219 226 245/var(--tw-text-opacity,1))}.text-\[\#e9d5ff\]{--tw-text-opacity:1;color:rgb(233 213 255/var(--tw-text-opacity,1))}.text-\[\#f3d489\]{--tw-text-opacity:1;color:rgb(243 212 137/var(--tw-text-opacity,1))}.text-\[\#ffd873\]{--tw-text-opacity:1;color:rgb(255 216 115/var(--tw-text-opacity,1))}.text-\[\#fff3d6\]{--tw-text-opacity:1;color:rgb(255 243 214/var(--tw-text-opacity,1))}.text-\[\#ffffff\]{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.outline-none{outline:2px solid transparent;outline-offset:2px}.backdrop-blur{--tw-backdrop-blur:blur(8px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.placeholder\:text-\[\#7c8db8\]::-moz-placeholder{--tw-text-opacity:1;color:rgb(124 141 184/var(--tw-text-opacity,1))}.placeholder\:text-\[\#7c8db8\]::placeholder{--tw-text-opacity:1;color:rgb(124 141 184/var(--tw-text-opacity,1))}.placeholder\:text-\[\#94a3b8\]::-moz-placeholder{--tw-text-opacity:1;color:rgb(148 163 184/var(--tw-text-opacity,1))}.placeholder\:text-\[\#94a3b8\]::placeholder{--tw-text-opacity:1;color:rgb(148 163 184/var(--tw-text-opacity,1))}.hover\:bg-\[\#0d1b3e\]:hover{--tw-bg-opacity:1;background-color:rgb(13 27 62/var(--tw-bg-opacity,1))}.hover\:bg-\[\#f1f5f9\]:hover{--tw-bg-opacity:1;background-color:rgb(241 245 249/var(--tw-bg-opacity,1))}.hover\:bg-\[\#ffffff0d\]:hover{background-color:#ffffff0d}@media (min-width:640px){.sm\:w-32{width:8rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:text-sm{font-size:.875rem;line-height:1.25rem}}@media (min-width:1024px){.lg\:flex{display:flex}.lg\:hidden{display:none}}"""
+GOLDEN_CUSTOM_CSS = r"""
+*{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+body{background:radial-gradient(120% 55% at 50% 0%,#10235c 0%,#081638 52%,#050e28 100%);color:#eef2ff}
+.goldcard{background:linear-gradient(135deg,#2a1e08,#1a1206 55%,#0d1b3e);border:1px solid #9a742a;box-shadow:inset 0 1px 0 #f3d48940,0 10px 30px #0006}
+.bolt{background:radial-gradient(circle at 35% 30%,#ffecb3,#eebd55 60%,#b8860b);box-shadow:0 0 22px #e8b64c66}
+.modelon{background:linear-gradient(180deg,#3585ff,#1d5fe0);box-shadow:0 3px 16px #2f7bff70}
+.usercard{background:linear-gradient(180deg,#14275a,#0f1f49);border:1px solid #263d7d;box-shadow:inset 0 1px 0 #ffffff14}
+.panel{background:#0b1838cc;border:1px solid #22386e}
+.chip{background:#0b1838;border:1px solid #263d7d}
+.chip:hover{border-color:#3585ff}
+.sendbtn{background:linear-gradient(180deg,#3585ff,#1d5fe0);box-shadow:0 5px 20px #2f7bff66}
+.num{width:27px;height:27px;border-radius:50%;background:#16305f;border:1px solid #3585ff;color:#a9c8ff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none;margin-top:3px}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#263d7d;border-radius:99px}
+.lucide{width:18px;height:18px}
+
+/* dynamic chat content (golden variant 1) */
+#msgs{scrollbar-width:thin}
+.msg{line-height:2.05;font-size:15.5px;word-break:break-word}
+.msg.user{background:linear-gradient(180deg,#14275a,#0f1f49);border:1px solid #263d7d;box-shadow:inset 0 1px 0 #ffffff14;border-radius:20px;padding:14px 20px 10px;white-space:pre-wrap}
+.msg .who{display:flex;align-items:center;gap:8px;color:#8fa3d4;font-size:13px;margin-bottom:6px}
+.msg .who .sp{flex:1}.msg .who>span{white-space:nowrap}
+.iconbtn{background:transparent;border:0;color:#8fa3d4;padding:4px;cursor:pointer;display:inline-flex;font:inherit}
+.iconbtn svg{width:17px;height:17px}
+.msg .uactions{display:flex;gap:14px;justify-content:flex-end;margin-top:6px}
+.avatar{width:40px;height:40px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3b6fe0,#12234c 72%);border:1px solid #3585ff99;display:flex;align-items:center;justify-content:center;color:#ffd873;font-size:17px}
+.msg.agent .who{color:#eef2ff;font-size:15px}
+.msg.agent .who .sub2{display:block;color:#5b9dff;font-size:12px;font-weight:600}
+.msg.agent .body h3{font-size:19px;font-weight:700;margin:16px 0 8px;border-inline-start:3px solid #3585ff;padding-inline-start:10px;line-height:1.6}
+.msg.agent .body ol{list-style:none;counter-reset:step;padding:0;margin:10px 0}
+.msg.agent .body ol li{counter-increment:step;position:relative;padding-inline-start:42px;margin-bottom:12px}
+.msg.agent .body ol li::before{content:counter(step);position:absolute;inset-inline-start:0;top:5px;width:27px;height:27px;border-radius:50%;background:#16305f;border:1px solid #3585ff;color:#a9c8ff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.msg.agent .body ul{padding-inline-start:22px;margin:8px 0;list-style:disc}
+.msg.agent .body p{margin:8px 0}
+.msg.agent .body a{color:#5b9dff;text-decoration:none}
+.msg.agent .body code{background:#13234c;border-radius:6px;padding:1px 6px;font-size:13px;direction:ltr;display:inline-block}
+.msg.sys{background:linear-gradient(135deg,#2a1e08,#171106);border:1px solid #9a742a;color:#fde68a;border-radius:16px;padding:12px 16px;text-align:center;font-size:14px;line-height:1.9}
+.msg.sys a{color:#7db4ff;text-decoration:underline}
+.msg .steplog{margin-top:14px;background:#0b1838cc;border:1px solid #22386e;border-radius:16px;padding:12px 16px;font-size:13px;line-height:1.9}
+.msg .steplog .head{color:#eef2ff;font-weight:800;display:flex;align-items:center;gap:8px}
+.msg .steplog .check{width:22px;height:22px;border-radius:50%;border:2px solid #34d399;color:#34d399;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.msg .steplog .sum{color:#aebadd;margin-top:4px}
+.msg .steplog .tm{color:#64748b;font-size:12px}
+.msg .steplog .full{margin-top:8px;border-top:1px solid #22386e;padding-top:8px;white-space:pre-wrap;word-break:break-word}
+details.steplog summary{cursor:pointer;list-style:none}
+details.steplog summary::-webkit-details-marker{display:none}
+.actionrow{display:flex;align-items:center;gap:16px;margin-top:10px;color:#8fa3d4;font-size:13px}
+.actionrow .sp{flex:1}
+.drawer{display:none}.drawer.open{display:block}
+.filebar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.filebtn{display:inline-flex;align-items:center;gap:7px;background:#13234c;color:#e2e8f0;border:1px solid #263d7d;border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:13px}
+.filebtn svg{width:16px;height:16px}
+.filebtn.primary{background:linear-gradient(180deg,#3585ff,#1d5fe0);border-color:#3585ff;color:#fff}
+#chosen{color:#f3d489;font-size:13px}
+#files{font-size:13px;line-height:2.1}#files a{color:#7db4ff}
+#approve{display:none}
+.menu{display:none}.menu.open{display:block}
+.counter .bar i{display:block;height:100%;width:0;transition:width .4s}
+.chips{scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+textarea{resize:none}
+"""
+
+def chat_page(body):
+    return ('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>وكيلي</title><style>' + GOLDEN_CSS + '</style>'
+            '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">'
+            '<style>' + GOLDEN_CUSTOM_CSS + '</style></head>'
+            '<body class="chat min-h-dvh flex overflow-x-hidden">' + body + '</body></html>')
+
+APP_PAGE = chat_page("""
+<aside class="hidden lg:flex flex-col w-72 flex-none border-l border-[#22386e] bg-[#07122ecc] p-5 gap-5 sticky top-0 h-dvh">
+  <div class="flex items-center gap-3">
+    <div class="w-11 h-11 rounded-full bolt flex items-center justify-center text-[#3a2a05]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+    <div><div class="font-bold text-lg leading-5">وكيلي الخاص</div><div class="text-[#8fa3d4] text-xs">بيئة وكيل ذكاء خاصة</div></div>
+  </div>
+  <button class="sendbtn rounded-2xl py-3 font-bold flex items-center justify-center gap-2 text-white" onclick="newChat()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M5 12h14M12 5v14"/></svg>محادثة جديدة</button>
+  <nav class="flex flex-col gap-1 text-[15px]">
+    <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#13234c] font-semibold cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>الدردشة</a>
+    <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[#c7d2f2] hover:bg-[#0d1b3e] cursor-pointer" onclick="toggleFiles()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>الملفات</a>
+    <a href="/settings" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[#c7d2f2] hover:bg-[#0d1b3e]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>الإعدادات</a>
+    <a class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[#c7d2f2] hover:bg-[#0d1b3e] cursor-pointer" onclick="addMsg('sys','سجل خطوات كل مهمة يظهر داخل الدردشة تحت رد الوكيل.')"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>سجل المهام</a>
+  </nav>
+  <div class="mt-auto goldcard rounded-2xl p-4 counter-side">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-full bolt flex items-center justify-center text-[#3a2a05]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <div><div class="text-[#d9c48f] text-xs font-semibold">مهام اليوم</div><div class="font-bold text-[#fff3d6]" id="sTasks">0 من 40</div></div>
+    </div>
+    <div class="h-1.5 bg-[#3a2f16] rounded-full mt-3 overflow-hidden"><div id="sBar" class="h-full rounded-full bg-gradient-to-l from-[#ffd873] to-[#b8860b]" style="width:0%"></div></div>
+    <div class="text-[#d9c48f] text-xs mt-3 flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide !w-4 !h-4"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg><span id="sSub">جار التحميل…</span></div>
+    <button class="w-full mt-3 border border-[#9a742a] text-[#f3d489] rounded-xl py-2 font-bold text-sm" onclick="renew()">تجديد الاشتراك</button>
+  </div>
+  <div class="flex items-center gap-3 text-sm text-[#c7d2f2]"><div class="w-9 h-9 rounded-full bg-[#13234c] border border-[#263d7d] flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></div>
+  <span id="sUser" class="font-semibold">حسابي</span><span class="flex-1"></span>
+  <button class="iconbtn" title="تسجيل الخروج" onclick="logout()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div>
+</aside>
+
+<main class="flex-1 min-w-0 flex flex-col h-dvh">
+  <header class="sticky top-0 z-20 backdrop-blur bg-[#081638b8] relative">
+    <div class="max-w-3xl mx-auto px-4 pt-3.5 pb-2 flex items-center gap-3">
+      <button class="lg:hidden w-11 h-11 flex-none rounded-xl panel flex items-center justify-center" title="القائمة" onclick="document.getElementById('menu').classList.toggle('open')"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg></button>
+      <div class="menu absolute top-16 right-4 z-30 panel rounded-2xl p-2 shadow-2xl" id="menu"><button class="text-[#fecaca] px-4 py-2 font-semibold" onclick="logout()">تسجيل الخروج</button></div>
+      <div class="flex-1 flex justify-center">
+        <div class="modelswitch flex panel rounded-full p-1 gap-1" dir="ltr">
+          <button id="m-astra" class="px-3 sm:px-6 py-2 rounded-full font-semibold text-[13px] sm:text-sm flex items-center gap-1.5 whitespace-nowrap text-[#c7d2f2]" onclick="setModel('gpt-6-astra')">gpt-6-astra</button>
+          <button id="m-sol" class="px-3 sm:px-6 py-2 rounded-full font-semibold text-[13px] sm:text-sm flex items-center gap-1.5 whitespace-nowrap modelon text-white" onclick="setModel('gpt-6.1-sol')">✦ gpt-6.1-sol</button>
+        </div>
+      </div>
+      <span class="w-11 lg:hidden"></span>
+    </div>
+    <div class="subbar max-w-3xl mx-auto px-4 pb-2 flex items-center gap-5 text-sm font-semibold text-[#c7d2f2] lg:hidden">
+      <button class="filesbtn flex items-center gap-2 panel rounded-[10px] px-3.5 py-2" onclick="toggleFiles()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>الملفات</button>
+      <a href="/settings" class="flex items-center gap-2 py-2"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>الإعدادات</a>
+    </div>
+  </header>
+
+  <div class="w-full min-w-0 max-w-3xl mx-auto px-4 pt-2 flex flex-col gap-4">
+    <section class="counter goldcard rounded-[18px] px-4 py-3.5 lg:hidden">
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full bolt flex items-center justify-center text-[#3a2a05]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+          <div>
+            <div class="text-[#d9c48f] text-xs font-semibold">مهام اليوم</div>
+            <div class="font-bold text-[#fff3d6] text-lg leading-6" id="cTasks">0 من 40</div>
+            <div class="bar h-1.5 w-24 sm:w-32 bg-[#3a2f16] rounded-full mt-1 overflow-hidden"><i id="cBar" class="bg-gradient-to-l from-[#ffd873] to-[#b8860b]"></i></div>
+          </div>
+        </div>
+        <div class="w-px self-stretch bg-[#9a742a55]"></div>
+        <div class="flex-1 min-w-0 text-center">
+          <div class="text-[#d9c48f] text-xs font-semibold flex items-center justify-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide !w-4 !h-4"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg><span id="cSubLbl">اشتراكك ينتهي في</span></div>
+          <div class="font-bold text-[15px]" id="cSub">جار التحميل…</div>
+        </div>
+        <button class="renewbtn border border-[#9a742a] text-[#f3d489] rounded-[10px] px-2.5 py-2 font-bold text-sm flex items-center gap-0.5 flex-none" onclick="renew()">تجديد <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide !w-4 !h-4"><path d="m15 18-6-6 6-6"/></svg></button>
+      </div>
+      <div class="text-[#a98f52] text-[11.5px] mt-2 text-left" id="cTokens">آخر مهمة: 0 رمز</div>
+    </section>
+
+    <div class="drawer panel rounded-2xl px-4 py-3.5" id="drawer"><b>ملفاتي</b>
+      <div id="files">جار التحميل...</div>
+      <div class="filebar">
+        <label class="filebtn" for="up"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>اختيار ملف</label>
+        <input type="file" id="up" accept="*/*" style="display:none" onchange="chosenName()">
+        <span id="chosen"></span>
+        <button class="filebtn primary" onclick="upload()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M12 19V5M5 12l7-7 7 7"/></svg>رفع</button>
+        <button class="filebtn" onclick="loadFiles()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>تحديث</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="msgs" class="flex-1 overflow-y-auto w-full min-w-0 max-w-3xl mx-auto px-4 py-4 flex flex-col gap-5">
+    <div class="datediv self-center panel text-[#aebadd] text-xs px-4 py-1.5 rounded-full" id="datediv">اليوم</div>
+    <div class="msg agent"><div class="who"><span class="avatar">✦</span>
+    <span><span id="welcomeModel">gpt-6.1-sol</span><span class="sub2">وكيل ذكي</span></span></div>
+    <div class="body"><p>مرحباً، أنا وكيلك الخاص. اكتب مهمتك في الأسفل، وسأنفذها داخل مساحة ملفاتك المعزولة وأعرض خطواتي هنا.</p></div></div>
+  </div>
+
+  <div class="w-full max-w-3xl mx-auto px-4">
+    <div id="approve" class="goldcard rounded-2xl px-4 py-3.5 mb-3"><b>⚠️ فعل حساس يحتاج موافقتك</b><div id="approveWhy" class="my-2"></div>
+    <div class="flex gap-2"><button class="sendbtn text-white rounded-xl px-5 py-2.5 font-bold" onclick="decide(true)">أوافق</button>
+    <button class="rounded-xl px-5 py-2.5 font-bold bg-[#b91c1c] text-white" onclick="decide(false)">أرفض</button></div></div>
+  </div>
+
+  <footer class="composer-wrap sticky bottom-0 overflow-hidden w-full bg-gradient-to-t from-[#050e28] via-[#050e28e8] to-transparent pt-2">
+    <div class="chips max-w-3xl mx-auto px-4 flex gap-2.5 overflow-x-auto pb-2.5">
+      <button class="chip flex-none rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center gap-2" onclick="fillGoal('أنشئ ملفاً باسم test.txt فيه سطر ترحيب وتحقق منه')">📄 إنشاء ملف والتحقق منه</button>
+      <button class="chip flex-none rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center gap-2" onclick="fillGoal('ابحث في الويب عن أحدث أخبار الذكاء الاصطناعي ولخّصها')">💡 بحث وتلخيص</button>
+      <button class="chip flex-none rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center gap-2" onclick="fillGoal('راجع ملفاتي واقترح تحسيناً واحداً')">📊 مراجعة ملفاتي</button>
+    </div>
+    <div class="composer max-w-3xl mx-auto px-4 flex items-center gap-2.5">
+      <div class="flex-1 min-w-0 flex items-center gap-1.5 panel rounded-full p-1.5 ps-2">
+        <button class="attach w-10 h-10 flex-none rounded-full bg-[#13234c] border border-[#263d7d] flex items-center justify-center" title="إرفاق ملف" onclick="document.getElementById('up').click()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M5 12h14M12 5v14"/></svg></button>
+        <textarea id="goal" rows="1" class="flex-1 min-w-0 bg-transparent outline-none px-2 text-[14.5px] placeholder:text-[#7c8db8] max-h-32" placeholder="اكتب رسالتك أو اطلب من الوكيل تنفيذ مهمة..."
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();run();}"></textarea>
+        <button class="mic text-[#8fa3d4] p-2" title="الإدخال الصوتي قريباً" onclick="addMsg('sys','الإدخال الصوتي قريباً، اكتب مهمتك نصاً الآن.')"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button>
+      </div>
+      <button class="send sendbtn w-[52px] h-[52px] flex-none rounded-full flex items-center justify-center text-white" title="تشغيل الوكيل" onclick="run()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+    </div>
+    <p class="disclaimer text-center text-[#64748b] text-[11.5px] py-2.5">قد يخطئ الذكاء الاصطناعي، تحقق من المعلومات المهمة.</p>
+  </footer>
+</main>
 <script>
 let model='gpt-6.1-sol',tid=null,agentMsg=null,lastGoal='',taskStart=null;
 function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')
@@ -1039,6 +1178,7 @@ document.getElementById('m-sol').textContent=(model.endsWith('sol')?'✦ ':'')+'
 document.getElementById('m-astra').textContent=(model.endsWith('astra')?'✦ ':'')+'gpt-6-astra';
 const w=document.getElementById('welcomeModel');if(w)w.textContent=model;}
 function fillGoal(t){document.getElementById('goal').value=t;document.getElementById('goal').focus();}
+function newChat(){location.reload();}
 function renew(){addMsg('sys','للتجديد: ادفع للمدير بالطريقة المتفق عليها ثم أخبره، فيفعّل لك 24 ساعة من لحظة التفعيل.');}
 async function me(tries){tries=tries||0;let d;
 try{const r=await fetch('/api/me');if(r.status!=200){location='/';return;}d=await r.json();}
@@ -1052,6 +1192,10 @@ new Date(d.expires_at*1000).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',
 else{document.getElementById('cSubLbl').textContent='اشتراكك';
 document.getElementById('cSub').textContent='غير مفعَّل';}
 document.getElementById('cTokens').textContent='آخر مهمة: '+(d.last_tokens||0)+' رمز';
+const st=document.getElementById('sTasks');if(st)st.textContent=d.tasks_today+' من '+d.daily_task_cap;
+const sb=document.getElementById('sBar');if(sb)sb.style.width=(d.daily_task_cap?Math.min(100,100*d.tasks_today/d.daily_task_cap):0)+'%';
+const ss=document.getElementById('sSub');if(ss)ss.textContent=d.active?('ينتهي '+new Date(d.expires_at*1000).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long',year:'numeric'})):'غير مفعَّل';
+const su=document.getElementById('sUser');if(su)su.textContent=d.username;
 if(!d.active&&!window._lockedShown){window._lockedShown=1;
 addMsg('sys','🔒 اشتراكك غير مفعَّل. ادفع ثم أخبر المدير ليُفعِّل لك 24 ساعة. ملفاتك ومفتاحك محفوظان.');}
 if(!d.has_key&&!window._keyShown){window._keyShown=1;
@@ -1112,7 +1256,8 @@ async function logout(){await fetch('/api/logout',{method:'POST'});location='/';
 document.getElementById('datediv').textContent='اليوم، '+
 new Date().toLocaleTimeString('ar-EG-u-nu-latn',{hour:'numeric',minute:'2-digit'});
 me();loadFiles();setInterval(()=>me(),60000);
-</script>""", cls="chat")
+</script>
+""")
 
 SETTINGS_PAGE = page("الإعدادات", """
 <div class="card"><b style="font-size:19px">إعدادات حسابي</b>
