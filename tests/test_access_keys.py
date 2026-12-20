@@ -46,7 +46,7 @@ class MockProvider(BaseHTTPRequestHandler):
             return self._json(200, {"data": [{"id": "mock-model"},
                                              {"id": "fail-model"},
                                              {"id": "mock-image"},
-                                             {"id": "mock-video"}]})
+                                             {"id": "mock-video"}, {"id": "json-model"}]})
         if "/videos/" in self.path and self.path.endswith("/content"):
             raw = b"\x00\x00\x00\x18ftypmp42FAKEVIDEO"
             self.send_response(200)
@@ -82,7 +82,40 @@ class MockProvider(BaseHTTPRequestHandler):
                 return self._json(200, {"id": "fail-job", "status": "queued"})
             MockProvider.polls = 0
             return self._json(200, {"id": "vid-job-1", "status": "queued"})
-        text = " ".join(m.get("content", "") for m in payload.get("messages", []))
+        text = " ".join(m.get("content", "") for m in payload.get("messages", [])
+                        if isinstance(m.get("content"), str))
+        usage_tc = {"prompt_tokens": 10, "completion_tokens": 5,
+                    "total_tokens": 15}
+        if payload.get("tools"):
+            if payload.get("model") == "json-model":
+                return self._json(400, {"error": "tools unsupported"})
+            if any(m.get("role") == "tool"
+                   for m in payload.get("messages", [])):
+                return self._json(200, {"choices": [{"message": {
+                    "content": "انتهيت من المهمة"}}], "usage": usage_tc})
+            if "DELETE" in text:
+                call = {"id": "c1", "type": "function", "function": {
+                    "name": "delete_file",
+                    "arguments": json.dumps({"path": "note.txt"})}}
+            elif "SEARCH" in text:
+                call = {"id": "c1", "type": "function", "function": {
+                    "name": "web_search",
+                    "arguments": json.dumps({"query": "أخبار"})}}
+            else:
+                call = {"id": "c1", "type": "function", "function": {
+                    "name": "write_file",
+                    "arguments": json.dumps(
+                        {"path": "note.txt", "content": "مرحبا وكيل"})}}
+            return self._json(200, {"choices": [{"message": {
+                "content": "", "tool_calls": [call]}}], "usage": usage_tc})
+        if payload.get("model") == "json-model":
+            if "TOOL_RESULT" in text:
+                return self._json(200, {"choices": [{"message": {
+                    "content": json.dumps({"final": "تم عبر JSON"})}}],
+                    "usage": usage_tc})
+            return self._json(200, {"choices": [{"message": {
+                "content": json.dumps({"tool": "list_files", "args": {}})}}],
+                "usage": usage_tc})
         if "SLOW" in text:
             time.sleep(1.2)
         usage = None if "NOUSAGE" in text else {
@@ -318,7 +351,7 @@ class AccessKeys(unittest.TestCase):
         k = self.gen(hours=1)
         c, s, d = self.customer(k)
         self.assertEqual(s, 200)
-        self.assertEqual(len(d["models"]), 4)
+        self.assertEqual(len(d["models"]), 5)
         # disabling a model hides it from the customer
         pm = [m for m in mk["models"] if m["name"] == "fail-model"][0]
         s, _ = self.admin("POST",
@@ -396,7 +429,106 @@ class AccessKeys(unittest.TestCase):
         self.assertFalse(d["fetched"])
         self.assertEqual(d["models"], 2)
 
-    def test_17_pages(self):
+    def agent(self, c, text, model="mock-model"):
+        return c("POST", "/api/agent",
+                 {"model": model,
+                  "messages": [{"role": "user", "content": text}]})
+
+    def test_17_agent_tool_loop_and_deduction(self):
+        k = self.gen(token_cap=1000)
+        c, s, _ = self.customer(k)
+        self.assertEqual(s, 200)
+        s, body = self.agent(c, "اكتب ملفاً")
+        self.assertEqual(s, 200, body)
+        self.assertIn("كتابة ملف", body)
+        self.assertIn("انتهيت من المهمة", body)
+        self.assertIn('"used_tokens": 30', body)  # two rounds x 15
+        s, d = c("GET", "/api/me")
+        self.assertEqual(d["tokens_used"], 30)
+        with app.db() as conn:
+            aid = conn.execute(
+                "SELECT id FROM access_keys WHERE key_hash=?",
+                (hashlib.sha256(k.encode()).hexdigest(),)).fetchone()[0]
+        note = app.safe_workspace_path(aid, "note.txt")
+        self.assertEqual(note.read_text("utf-8"), "مرحبا وكيل")
+        # path traversal blocked
+        with self.assertRaises(ValueError):
+            app.safe_workspace_path(aid, "../secret")
+
+    def test_18_agent_search_tool(self):
+        original = app.web_search
+        app.web_search = lambda q: "- نتيجة وهمية — https://example.com"
+        try:
+            k = self.gen(token_cap=1000)
+            c, s, _ = self.customer(k)
+            s, body = self.agent(c, "SEARCH عن الأخبار")
+            self.assertEqual(s, 200, body)
+            self.assertIn("بحث ويب", body)
+            self.assertIn("انتهيت من المهمة", body)
+        finally:
+            app.web_search = original
+
+    def test_19_agent_delete_needs_approval(self):
+        import urllib.request as ur
+        k = self.gen(token_cap=1000)
+        c, s, _ = self.customer(k)
+        self.assertEqual(s, 200)
+        with app.db() as conn:
+            aid = conn.execute(
+                "SELECT id FROM access_keys WHERE key_hash=?",
+                (hashlib.sha256(k.encode()).hexdigest(),)).fetchone()[0]
+        note = app.safe_workspace_path(aid, "note.txt")
+        note.write_text("احذفني", "utf-8")
+        # raw streaming request so we can approve mid-stream
+        cj = CookieJar()
+        opener = ur.build_opener(ur.HTTPCookieProcessor(cj))
+        def raw(method, path, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            req = ur.Request(self.base + path, data=data, method=method,
+                             headers={"Content-Type": "application/json"})
+            return opener.open(req, timeout=20)
+        raw("POST", "/api/login", {"key": k}).read()
+        resp = raw("POST", "/api/agent",
+                   {"model": "mock-model", "messages": [
+                       {"role": "user", "content": "DELETE الملف"}]})
+        approval_id = None
+        lines = []
+        def reader():
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", "replace")
+                lines.append(line)
+                if '"approval"' in line:
+                    nonlocal approval_id
+                    approval_id = json.loads(
+                        line[5:])["approval"]["id"]
+        t = threading.Thread(target=reader, daemon=True)
+        t.start()
+        for _ in range(100):
+            if approval_id:
+                break
+            time.sleep(0.1)
+        self.assertIsNotNone(approval_id)
+        self.assertTrue(note.exists())  # not deleted before approval
+        raw("POST", "/api/agent/approve",
+            {"approval_id": approval_id, "approve": True}).read()
+        t.join(timeout=20)
+        self.assertFalse(note.exists())
+
+    def test_20_agent_json_fallback(self):
+        k = self.gen(token_cap=1000)
+        c, s, _ = self.customer(k)
+        s, body = self.agent(c, "اعرض ملفاتي", model="json-model")
+        self.assertEqual(s, 200, body)
+        self.assertIn("تم عبر JSON", body)
+        self.assertIn('"used_tokens": 30', body)
+
+    def test_21_fetch_url_ssrf_blocked(self):
+        for url in ("http://127.0.0.1:9/", "http://169.254.169.254/",
+                    "http://[::1]/", "file:///etc/passwd"):
+            with self.assertRaises(ValueError, msg=url):
+                app.fetch_url_text(url)
+
+    def test_22_pages(self):
         anon = http_client(self.base)
         s, body = anon("GET", "/")
         self.assertEqual(s, 200)
