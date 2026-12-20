@@ -1,0 +1,24 @@
+# Paid variant (needs a card on file in Render; credit is spent first):
+# Starter, no sleep, persistent disk. To use it, replace render.yaml with
+# this file's content. DATABASE_URL / S3_* remain supported if set;
+# without them everything lives on the disk at /data.
+services:
+  - type: web
+    name: anas-agent
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: AGENT_DATA
+        value: /data
+      - key: AGENT_MAX_STEPS
+        value: "12"

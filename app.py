@@ -21,8 +21,9 @@ UID). If the app is not root, run_shell fails closed unless
 AGENT_ALLOW_INSECURE_SHELL=1 is set explicitly (local dev only, NEVER
 in production). Shell network access is NOT blocked (see README-AR.md).
 """
-import base64, gzip, hashlib, hmac, html, http.client, ipaddress, json, os
+import base64, datetime, gzip, hashlib, hmac, html, http.client, ipaddress, json, os
 import re, secrets, signal, socket, sqlite3, ssl, subprocess, tempfile
+import xml.etree.ElementTree as ET
 import threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,6 +36,16 @@ MAX_UPLOAD = 25 * 1024 * 1024
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 ENC_KEY = os.environ.get("ENCRYPTION_KEY", "")
 TEST_VAULT_USER = os.environ.get("TEST_VAULT_USERNAME", "")
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+S3_ENDPOINT = os.environ.get("S3_ENDPOINT", "").rstrip("/")
+S3_BUCKET = os.environ.get("S3_BUCKET", "")
+S3_ACCESS_KEY = os.environ.get("S3_ACCESS_KEY_ID", "")
+S3_SECRET_KEY = os.environ.get("S3_SECRET_ACCESS_KEY", "")
+S3_REGION = os.environ.get("S3_REGION", "auto")
+S3_PREFIX = os.environ.get("S3_PREFIX", "").strip("/")
+STORAGE_ON = bool(S3_ENDPOINT and S3_BUCKET and S3_ACCESS_KEY and S3_SECRET_KEY)
+HYDRATED = set()  # user ids whose workspace was pulled from object storage
+MAX_SYNC_BYTES = 200 * 1024 * 1024
 BASE = "https://openminds.one/v1"
 MODELS = ["gpt-6.1-sol", "gpt-6-astra", "gpt-6.3-astra"]
 MAX_STEPS = int(os.environ.get("AGENT_MAX_STEPS", "12"))
@@ -144,32 +155,89 @@ def user_private(uid):
     return user_dirs(uid)[1]
 
 # ---------- db ----------
+# Postgres (Neon/Supabase free tier) when DATABASE_URL is set, so accounts,
+# subscriptions, payments, encrypted keys, settings and history survive
+# free-Render restarts; local SQLite fallback for dev/tests/paid disk.
+class _Cur:
+    def __init__(self, cur): self._cur = cur
+    def fetchone(self): return self._cur.fetchone()
+    def fetchall(self): return self._cur.fetchall()
+    @property
+    def lastrowid(self): return getattr(self._cur, "lastrowid", None)
+
+class _Conn:
+    def __init__(self, raw, pg):
+        self.raw, self.pg = raw, pg
+    def execute(self, sql, params=()):
+        if self.pg: sql = sql.replace("?", "%s")
+        return _Cur(self.raw.execute(sql, params))
+    def __enter__(self): return self
+    def __exit__(self, exc, *a):
+        if exc: self.raw.rollback()
+        else: self.raw.commit()
+        self.raw.close()
+        return False
+
 def db():
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+        return _Conn(psycopg.connect(DATABASE_URL, row_factory=dict_row,
+                                     connect_timeout=15), True)
     ensure_data_layout()
     c = sqlite3.connect(DATA / "service.db"); c.row_factory = sqlite3.Row
     if os.geteuid() == 0:
         try: os.chown(DATA / "service.db", 0, 0); os.chmod(DATA / "service.db", 0o600)
         except OSError: pass
-    return c
+    return _Conn(c, False)
+
+_SCHEMA = [
+ """CREATE TABLE IF NOT EXISTS users(
+      id {ID}, username TEXT UNIQUE, pw_salt TEXT, pw_hash TEXT,
+      api_key_enc TEXT DEFAULT '', expires_at DOUBLE PRECISION DEFAULT 0,
+      suspended INTEGER DEFAULT 0, created_at DOUBLE PRECISION)""",
+ """CREATE TABLE IF NOT EXISTS payments(
+      id {ID}, user_id INTEGER, amount TEXT, note TEXT, t DOUBLE PRECISION)""",
+ """CREATE TABLE IF NOT EXISTS activations(
+      id {ID}, user_id INTEGER, hours DOUBLE PRECISION,
+      new_expiry DOUBLE PRECISION, t DOUBLE PRECISION)""",
+ """CREATE TABLE IF NOT EXISTS task_counts(
+      user_id INTEGER, day TEXT, n INTEGER, PRIMARY KEY(user_id, day))""",
+ "CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)",
+ """CREATE TABLE IF NOT EXISTS user_history(
+      user_id INTEGER PRIMARY KEY, data TEXT)""",
+]
 
 def init_db():
     ensure_data_layout()
+    idtype = "SERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY"
     with db() as c:
-        c.executescript("""
-        CREATE TABLE IF NOT EXISTS users(
-          id INTEGER PRIMARY KEY, username TEXT UNIQUE, pw_salt TEXT, pw_hash TEXT,
-          api_key_enc TEXT DEFAULT '', expires_at REAL DEFAULT 0,
-          suspended INTEGER DEFAULT 0, created_at REAL);
-        CREATE TABLE IF NOT EXISTS payments(
-          id INTEGER PRIMARY KEY, user_id INTEGER, amount TEXT, note TEXT, t REAL);
-        CREATE TABLE IF NOT EXISTS activations(
-          id INTEGER PRIMARY KEY, user_id INTEGER, hours REAL, new_expiry REAL, t REAL);
-        CREATE TABLE IF NOT EXISTS task_counts(
-          user_id INTEGER, day TEXT, n INTEGER, PRIMARY KEY(user_id, day));
-        CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
-        INSERT OR IGNORE INTO settings VALUES('daily_task_cap','40');
-        INSERT OR IGNORE INTO settings VALUES('registration_open','1');
-        """)
+        for stmt in _SCHEMA:
+            sql = stmt.replace("{ID}", idtype)
+            if not DATABASE_URL:
+                sql = sql.replace("DOUBLE PRECISION", "REAL")
+            c.execute(sql)
+        for k, v in (("daily_task_cap", "40"), ("registration_open", "1")):
+            c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO NOTHING",
+                      (k, v))
+
+def load_history(uid):
+    with db() as c:
+        r = c.execute("SELECT data FROM user_history WHERE user_id=?", (uid,)).fetchone()
+    if r:
+        try: return json.loads(r["data"])
+        except Exception: return []
+    # migrate pre-external-DB history file if present
+    hf = user_private(uid) / "history.json"
+    try: return json.loads(hf.read_text(encoding="utf-8"))
+    except Exception: return []
+
+def save_history(uid, hist):
+    data = json.dumps(hist[-50:], ensure_ascii=False)
+    with db() as c:
+        c.execute("INSERT INTO user_history VALUES(?,?) "
+                  "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data",
+                  (uid, data))
 
 def setting(k, default=""):
     with db() as c:
@@ -223,6 +291,109 @@ def model_call(user, model, instructions, user_text, timeout=300):
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"HTTP {e.code}: " + e.read().decode("utf-8", "replace")[:600])
     return "".join(parts), usage
+
+
+# ---------- external object storage (S3-compatible: R2 / Supabase) ----------
+# When S3_* env is set, each user's workspace lives in the bucket under
+# users/<id>/workspace/ and the local dir is a temp cache: hydrated once
+# per process before first access, synced back after tasks/uploads.
+# Single-instance assumption (free Render = 1 instance).
+def _s3_key(uid, rel=""):
+    base = f"users/{int(uid)}/workspace"
+    if S3_PREFIX: base = f"{S3_PREFIX}/{base}"
+    return base + ("/" + rel if rel else "/")
+
+def _s3_request(method, key, body=b"", query=""):
+    """SigV4-signed path-style request. Returns (status, bytes)."""
+    u = urllib.parse.urlparse(S3_ENDPOINT)
+    path = "/" + S3_BUCKET + ("/" + urllib.parse.quote(key, safe="/~") if key else "")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    amzdate = now.strftime("%Y%m%dT%H%M%SZ"); datestamp = now.strftime("%Y%m%d")
+    payload_hash = hashlib.sha256(body).hexdigest()
+    headers = {"host": u.netloc, "x-amz-content-sha256": payload_hash,
+               "x-amz-date": amzdate}
+    signed = ";".join(sorted(headers))
+    canon_headers = "".join(f"{k}:{headers[k]}\n" for k in sorted(headers))
+    canon = "\n".join([method, path, query, canon_headers, signed, payload_hash])
+    scope = f"{datestamp}/{S3_REGION}/s3/aws4_request"
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", amzdate, scope,
+                          hashlib.sha256(canon.encode()).hexdigest()])
+    def sign(k, msg): return hmac.new(k, msg.encode(), hashlib.sha256).digest()
+    k = sign(("AWS4" + S3_SECRET_KEY).encode(), datestamp)
+    k = sign(k, S3_REGION); k = sign(k, "s3"); k = sign(k, "aws4_request")
+    sig = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
+    req = urllib.request.Request(
+        f"{S3_ENDPOINT}{path}" + (f"?{query}" if query else ""),
+        data=body if method in ("PUT", "POST") else None, method=method,
+        headers={**headers, "Authorization":
+                 f"AWS4-HMAC-SHA256 Credential={S3_ACCESS_KEY}/{scope}, "
+                 f"SignedHeaders={signed}, Signature={sig}"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+def _s3_list(prefix):
+    keys, token = [], ""
+    while True:
+        q = {"list-type": "2", "prefix": prefix}
+        if token: q["continuation-token"] = token
+        query = urllib.parse.urlencode(sorted(q.items()))
+        status, body = _s3_request("GET", "", query=query)
+        if status != 200:
+            raise RuntimeError(f"تخزين خارجي: قائمة فشلت HTTP {status}")
+        root = ET.fromstring(body)
+        ns = {"s": "http://s3.amazonaws.com/doc/2006-03-01/"}
+        for el in root.findall(".//s:Contents/s:Key", ns) or root.findall(".//Contents/Key"):
+            keys.append(el.text)
+        trunc = root.findtext(".//s:IsTruncated", namespaces=ns) or root.findtext(".//IsTruncated")
+        if (trunc or "").lower() != "true": break
+        token = (root.findtext(".//s:NextContinuationToken", namespaces=ns)
+                 or root.findtext(".//NextContinuationToken") or "")
+        if not token: break
+    return keys
+
+def hydrate_workspace(uid):
+    """Pull the user's files from object storage once per process."""
+    if not STORAGE_ON or uid in HYDRATED: return
+    work = user_work(uid); prefix = _s3_key(uid)
+    total = 0
+    for key in _s3_list(prefix):
+        rel = key[len(prefix):]
+        if not rel or rel.endswith("/") or ".." in Path(rel).parts: continue
+        status, body = _s3_request("GET", key)
+        if status != 200: continue
+        total += len(body)
+        if total > MAX_SYNC_BYTES:
+            raise RuntimeError("مساحة التخزين الخارجية أكبر من الحد المسموح")
+        write_workspace_bytes(work, rel, body, user_uid(uid))
+    HYDRATED.add(uid)
+
+def sync_workspace(uid):
+    """Push local workspace to object storage; delete remote orphans.
+    Symlinks and .tmp are never synced."""
+    if not STORAGE_ON: return
+    work = user_work(uid); prefix = _s3_key(uid)
+    local = {}
+    for dirpath, dirnames, filenames in os.walk(work):
+        dirnames[:] = [d for d in dirnames if d != ".tmp"
+                       and not os.path.islink(os.path.join(dirpath, d))]
+        for name in filenames:
+            p = Path(dirpath) / name
+            if p.is_symlink(): continue
+            local[str(p.relative_to(work))] = p
+    total = sum(p.lstat().st_size for p in local.values())
+    if total > MAX_SYNC_BYTES:
+        raise RuntimeError("مساحة العمل أكبر من حد المزامنة (200MB)")
+    for rel, p in local.items():
+        status, _ = _s3_request("PUT", prefix + rel,
+                                read_workspace_bytes(work, rel))
+        if status not in (200, 201):
+            raise RuntimeError(f"تخزين خارجي: رفع {rel} فشل HTTP {status}")
+    for key in _s3_list(prefix):
+        if key[len(prefix):] not in local:
+            _s3_request("DELETE", key)
 
 # ---------- tools (per-user workspace) ----------
 SENSITIVE_SHELL = re.compile(r"\b(rm\s+-rf|sudo|mkfs|dd\s|shutdown|reboot|curl[^|]*\|\s*(sh|bash)|wget[^|]*\|\s*(sh|bash)|chmod\s+777|>\s*/|git\s+push|npm\s+publish)\b")
@@ -504,7 +675,12 @@ def parse_action(text):
     return None
 
 def run_task(tid, user, goal, model):
-    task = TASKS[tid]; work = user_work(user["id"]); tools = make_tools(work, user["id"])
+    task = TASKS[tid]
+    try: hydrate_workspace(user["id"])
+    except Exception as e:
+        task["status"] = "خطأ"; task["result"] = str(e)
+        task["steps"].append({"kind": "error", "text": str(e)}); return
+    work = user_work(user["id"]); tools = make_tools(work, user["id"])
     def log(kind, text): task["steps"].append({"kind": kind, "text": str(text)[:4000]})
     try:
         transcript = f"الهدف: {goal}\n"
@@ -518,13 +694,9 @@ def run_task(tid, user, goal, model):
                 transcript += "\nردك السابق لم يكن JSON صالحاً. أعد الرد بكائن JSON واحد فقط.\n"; continue
             if "final" in action:
                 task["result"] = action["final"]; task["status"] = "اكتمل"; log("final", action["final"])
-                hf = user_private(user["id"]) / "history.json"
-                try: h = json.loads(hf.read_text(encoding="utf-8"))
-                except Exception: h = []
+                h = load_history(user["id"])
                 h.append({"goal": goal, "model": model, "result": action["final"], "t": time.time()})
-                fd = os.open(hf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                    fh.write(json.dumps(h[-50:], ensure_ascii=False))
+                save_history(user["id"], h)
                 return
             tool, args = action.get("tool"), action.get("args") or {}
             log("tool", f"{tool} {json.dumps(args, ensure_ascii=False)[:400]} — {action.get('note','')}")
@@ -548,6 +720,9 @@ def run_task(tid, user, goal, model):
         task["status"] = "توقف عند حد الخطوات"; log("final", task["result"])
     except Exception as e:
         task["status"] = "خطأ"; task["result"] = str(e); log("error", e)
+    finally:
+        try: sync_workspace(user["id"])
+        except Exception as e: log("error", f"مزامنة التخزين: {e}")
 
 # ---------- pages ----------
 CSS = """body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:14px;max-width:680px;margin:auto}
@@ -743,6 +918,8 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/files":
             user = self.require_user()
             if not user: return
+            try: hydrate_workspace(user["id"])
+            except Exception as e: return self.json({"error": str(e)}, 502)
             work = user_work(user["id"])
             files = []
             for dirpath, dirnames, filenames in os.walk(work):
@@ -756,6 +933,8 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/download":
             user = self.require_user()
             if not user: return
+            try: hydrate_workspace(user["id"])
+            except Exception as e: return self.json({"error": str(e)}, 502)
             work = user_work(user["id"])
             try:
                 safe_path(work, q["path"][0])
@@ -805,9 +984,12 @@ class H(BaseHTTPRequestHandler):
             salt, h = hash_pw(pw)
             try:
                 with db() as c:
-                    cur = c.execute("INSERT INTO users(username,pw_salt,pw_hash,created_at) VALUES(?,?,?,?)",
-                                    (name, salt, h, time.time())); uid = cur.lastrowid
-            except sqlite3.IntegrityError:
+                    cur = c.execute("INSERT INTO users(username,pw_salt,pw_hash,created_at) VALUES(?,?,?,?) RETURNING id",
+                                    (name, salt, h, time.time()))
+                    uid = cur.fetchone()["id"]
+            except Exception as e:
+                if "unique" not in str(e).lower() and "duplicate" not in str(e).lower():
+                    raise
                 return self.json({"error": "اسم المستخدم مأخوذ"}, 409)
             user_work(uid)
             return self.send_body(json.dumps({"ok": True}), "application/json",
@@ -859,9 +1041,9 @@ class H(BaseHTTPRequestHandler):
                 return self.json({"ok": True})
             if u.path == "/api/admin/settings":
                 with db() as c:
-                    c.execute("INSERT OR REPLACE INTO settings VALUES('daily_task_cap',?)",
+                    c.execute("INSERT INTO settings VALUES('daily_task_cap',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                               (str(max(1, int(d.get("daily_task_cap", 40)))),))
-                    c.execute("INSERT OR REPLACE INTO settings VALUES('registration_open',?)",
+                    c.execute("INSERT INTO settings VALUES('registration_open',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
                               ("1" if str(d.get("registration_open")) == "1" else "0",))
                 return self.json({"ok": True})
             return self.json({"error": "غير موجود"}, 404)
@@ -887,6 +1069,8 @@ class H(BaseHTTPRequestHandler):
             if n > MAX_UPLOAD:
                 return self.json({"error": "الملف أكبر من 25MB"}, 413)
             data = self.rfile.read(n)
+            try: hydrate_workspace(user["id"])
+            except Exception as e: return self.json({"error": str(e)}, 502)
             try:
                 write_workspace_bytes(user_work(user["id"]), name, data,
                                       user_uid(user["id"]))
@@ -900,6 +1084,8 @@ class H(BaseHTTPRequestHandler):
                                           user_uid(user["id"]))
                 else:
                     raise
+            try: sync_workspace(user["id"])
+            except Exception as e: return self.json({"error": str(e)}, 502)
             return self.json({"ok": True, "name": name})
         if u.path == "/api/run":
             if not is_active(user):
@@ -938,5 +1124,5 @@ if __name__ == "__main__":
     if os.geteuid() != 0 and not ALLOW_INSECURE_SHELL:
         print("WARNING: not running as root -> run_shell disabled (fail closed)")
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Anas Agent service on :{port}, data {DATA}, admin_set={bool(ADMIN_PASSWORD)}, enc_set={bool(ENC_KEY)}")
+    print(f"Anas Agent service on :{port}, data {DATA}, admin_set={bool(ADMIN_PASSWORD)}, enc_set={bool(ENC_KEY)}, db={'postgres' if DATABASE_URL else 'sqlite'}, storage={'s3' if STORAGE_ON else 'local'}")
     ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()

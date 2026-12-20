@@ -1,19 +1,32 @@
+# Free plan (no card): service sleeps when idle (~30s wake), local disk is
+# ephemeral. Durable data lives in external Postgres (DATABASE_URL) and
+# S3-compatible storage (S3_*) — see README-AR.md. Paid variant:
+# render-paid.yaml (Starter + persistent disk, needs a card on file).
 services:
   - type: web
     name: anas-agent
     runtime: docker
-    plan: starter
+    plan: free
+    region: frankfurt
     healthCheckPath: /health
-    disk:
-      name: data
-      mountPath: /data
-      sizeGB: 10
     envVars:
       - key: ADMIN_PASSWORD
         sync: false
       - key: ENCRYPTION_KEY
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
       - key: AGENT_DATA
-        value: /data
+        value: /tmp/agent-data
       - key: AGENT_MAX_STEPS
         value: "12"
