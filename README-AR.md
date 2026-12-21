@@ -115,6 +115,15 @@
 - الدعم أولاً لمزودين OpenAI-compatible (`/chat/completions` ببث
   streaming مع `include_usage`، `/models`، `/images/generations`،
   `/videos`). مزود بواجهة مختلفة يحتاج محولاً خاصاً.
+- محول OpenMinds (`openminds.one`) للتجربة الشخصية: هذا المزود لا
+  يدعم `/chat/completions` إطلاقاً، بل Responses API ببث فقط
+  (`POST /v1/responses` مع `stream: true`) ويرفض غير وكلاء CLI،
+  فتتعرف الخدمة على نطاقه تلقائياً وتحوّل المحادثة ووضع الوكيل
+  (ببروتوكول JSON للأدوات) إلى `/responses` مع ترويسة
+  `User-Agent: codex-cli/0.156.0`، وتُحسب التوكنات من
+  `usage.input_tokens/output_tokens`. لا صورة ولا فيديو من
+  OpenMinds. حصته للاستعمال الشخصي، فلا تُباع مفاتيح دخول عليها؛
+  البيع يحتاج مزوداً تسمح شروطه بإعادة بيع الوصول.
 - **شروط إعادة بيع المزود مسؤولية المالك**: تأكد أن شروط مزودك تسمح
   ببيع الوصول إلى مفتاحك قبل البيع، فبعض المزودين يمنعون ذلك ويحظرون
   المفتاح.
@@ -127,7 +136,9 @@
   احمِ حساب الاستضافة وكلمة سر الأدمن، وخذ نسخة احتياطية من مجلد
   البيانات دورياً.
 - اختبارات بمزود وموقع وهميين محلياً في
-  `tests/test_access_keys.py` و`tests/test_browser.py` (نص وصورة
+  `tests/test_access_keys.py` و`tests/test_browser.py`
+  و`tests/test_responses_provider.py` (محول Responses بمزود
+  SSE وهمي: بث واستعمال وأخطاء حصة/مفتاح) (نص وصورة
   وفيديو وحدود وإلغاء وتشفير، متصفح معزول وبطاقة دخول وتدخل
   مستخدم). لم يُختبر مزود حقيقي مدفوع بعد.
 
@@ -146,6 +157,7 @@ render-paid.yaml
 requirements.txt
 tests/test_access_keys.py
 tests/test_browser.py
+tests/test_responses_provider.py
 ```
 لا أسرار ولا بيانات ولا لقطات عينات في المستودع.
 

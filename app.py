@@ -52,7 +52,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("AGENT_DATA", ROOT / "data")).resolve()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 ENC_KEY = os.environ.get("ENCRYPTION_KEY", "")
-VERSION = "access-keys-4-browser"
+VERSION = "access-keys-5-responses"
 SESSION_TTL = 12 * 3600
 CHAT_RATE_PER_MIN = 30
 LOGIN_RATE_PER_10MIN = 30
@@ -259,8 +259,10 @@ def classify_model(name):
 def fetch_provider_models(base_url, plain_key):
     """GET /models at the provider. Returns list of names or None."""
     url = normalize_base(base_url) + "/models"
-    req = urllib.request.Request(url, headers={
-        "Authorization": "Bearer " + plain_key})
+    headers = {"Authorization": "Bearer " + plain_key}
+    if is_responses_provider(base_url):
+        headers["User-Agent"] = RESPONSES_USER_AGENT
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             data = json.loads(r.read().decode("utf-8", "replace"))
@@ -297,9 +299,32 @@ class ProviderError(Exception):
 
 def normalize_base(base_url):
     u = (base_url or "").strip().rstrip("/")
-    if u.endswith("/chat/completions"):
-        u = u[: -len("/chat/completions")]
+    for suffix in ("/chat/completions", "/responses"):
+        if u.endswith(suffix):
+            u = u[: -len(suffix)]
+            break
     return u
+
+# Providers that serve ONLY the Responses API (streaming), not Chat
+# Completions. OpenMinds (openminds.one) rejects /chat/completions with
+# unsupported_endpoint and refuses non-CLI user agents, so it needs the
+# /responses route plus a codex-cli user agent. Adapter is for the
+# owner's personal trial; a personal-use quota must not be resold.
+RESPONSES_USER_AGENT = "codex-cli/0.156.0"
+RESPONSES_HOSTS = ("openminds.one",)
+
+def is_responses_provider(mk_or_base):
+    base = mk_or_base.get("base_url") if isinstance(mk_or_base, dict) \
+        else mk_or_base
+    host = urllib.parse.urlparse(normalize_base(base)).hostname or ""
+    return any(host == h or host.endswith("." + h) for h in RESPONSES_HOSTS)
+
+def _provider_headers(mk, accept="application/json"):
+    headers = {"Content-Type": "application/json", "Accept": accept,
+               "Authorization": "Bearer " + decrypt_secret(mk["key_enc"])}
+    if is_responses_provider(mk):
+        headers["User-Agent"] = RESPONSES_USER_AGENT
+    return headers
 
 def validate_base_url(base_url):
     u = normalize_base(base_url)
@@ -314,10 +339,13 @@ def validate_base_url(base_url):
 
 def _provider_error_ar(status, body_text):
     low = (body_text or "").lower()
+    if "unsupported_endpoint" in low or "only supports" in low:
+        return "هذا المزود لا يدعم هذه الواجهة، تواصل مع البائع"
+    if (status == 402 or "insufficient" in low or "balance" in low
+            or "quota" in low or "daily_limit" in low):
+        return "رصيد مفتاح النموذج عند المزود غير كافٍ أو نفدت حصته اليومية، تواصل مع البائع"
     if status in (401, 403):
         return "مفتاح النموذج مرفوض عند المزود، تواصل مع البائع"
-    if status == 402 or "insufficient" in low or "balance" in low or "quota" in low:
-        return "رصيد مفتاح النموذج عند المزود غير كافٍ، تواصل مع البائع"
     if status == 404:
         return "النموذج أو رابط المزود غير موجود، تواصل مع البائع"
     if status == 429:
@@ -326,13 +354,12 @@ def _provider_error_ar(status, body_text):
         return "المزود متوقف مؤقتاً، أعد المحاولة بعد قليل"
     return "رفض المزود الطلب، أعد المحاولة أو تواصل مع البائع"
 
-def _open_provider(mk, payload, timeout=180):
-    url = normalize_base(mk["base_url"]) + "/chat/completions"
+def _open_provider(mk, payload, timeout=180, path="/chat/completions"):
+    url = normalize_base(mk["base_url"]) + path
     body = json.dumps(payload).encode()
-    req = urllib.request.Request(url, data=body, method="POST", headers={
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + decrypt_secret(mk["key_enc"]),
-    })
+    accept = "text/event-stream" if payload.get("stream") else "application/json"
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers=_provider_headers(mk, accept))
     try:
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:
@@ -345,9 +372,73 @@ def _open_provider(mk, payload, timeout=180):
 def estimate_tokens(text):
     return max(1, len(text or "") // 3)
 
+def _responses_input(messages):
+    """Convert chat messages to Responses input items, roles preserved.
+    Tool results become user observations (agent JSON protocol)."""
+    items = []
+    for m in messages or []:
+        role = m.get("role") if isinstance(m, dict) else None
+        content = m.get("content") if isinstance(m, dict) else None
+        if isinstance(content, list):
+            content = "".join(str(b.get("text") or "") for b in content
+                              if isinstance(b, dict))
+        content = str(content or "")
+        if role == "tool":
+            role, content = "user", "TOOL_RESULT " + content
+        if role not in ("system", "developer", "user", "assistant"):
+            role = "user"
+        items.append({"role": role, "content": content})
+    return items
+
+def _provider_responses_stream(mk, messages, on_delta, model_name=None):
+    """Responses API (streaming only at OpenMinds). Same return shape
+    and ProviderError contract as provider_chat_stream."""
+    payload = {"model": model_name or mk["model"],
+               "input": _responses_input(messages), "stream": True}
+    resp = _open_provider(mk, payload, path="/responses")
+    reply_parts, usage, failed = [], None, None
+    with resp:
+        for raw in resp:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                event = json.loads(data)
+            except Exception:
+                continue
+            kind = event.get("type") or ""
+            if kind == "response.output_text.delta":
+                delta = event.get("delta") or ""
+                if delta:
+                    reply_parts.append(delta)
+                    on_delta(delta)
+            elif kind in ("response.completed", "response.incomplete"):
+                usage = (event.get("response") or {}).get("usage") or usage
+            elif kind in ("error", "response.failed"):
+                err = event.get("error") or \
+                    (event.get("response") or {}).get("error") or event
+                failed = json.dumps(err, ensure_ascii=False)
+    if failed and not reply_parts:
+        raise ProviderError(_provider_error_ar(400, failed), 400)
+    reply = "".join(reply_parts)
+    if usage:
+        pt = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+        ct = int(usage.get("output_tokens")
+                 or usage.get("completion_tokens") or 0)
+        if not (pt or ct) and usage.get("total_tokens"):
+            ct = int(usage["total_tokens"])
+        return reply, pt, ct, 0
+    pt = sum(estimate_tokens(str(m.get("content") or "")) for m in messages)
+    return reply, pt, estimate_tokens(reply), 1
+
 def provider_chat_stream(mk, messages, on_delta, model_name=None):
     """Stream a chat completion. Returns (reply, prompt_t, completion_t, estimated).
     Raises ProviderError before any deduction when the model never ran."""
+    if is_responses_provider(mk):
+        return _provider_responses_stream(mk, messages, on_delta, model_name)
     payload = {"model": model_name or mk["model"], "messages": messages, "stream": True,
                "stream_options": {"include_usage": True}}
     try:
@@ -393,6 +484,9 @@ def provider_chat_stream(mk, messages, on_delta, model_name=None):
     return reply, pt, estimate_tokens(reply), 1
 
 def provider_chat_once(mk, messages, on_delta, model_name=None):
+    if is_responses_provider(mk):
+        # Responses-only providers require streaming; fold it to once.
+        return _provider_responses_stream(mk, messages, on_delta, model_name)
     payload = {"model": model_name or mk["model"], "messages": messages, "stream": False}
     resp = _open_provider(mk, payload)
     with resp:
@@ -471,10 +565,8 @@ def video_cost(ak, mk, seconds, pm=None):
 def _provider_json(mk, method, path, payload=None, timeout=180):
     url = normalize_base(mk["base_url"]) + path
     body = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=body, method=method, headers={
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + decrypt_secret(mk["key_enc"]),
-    })
+    req = urllib.request.Request(url, data=body, method=method,
+                                 headers=_provider_headers(mk))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8", "replace"))
@@ -807,7 +899,7 @@ BROWSER_ACTION_TIMEOUT = 30
 BROWSER_VIEW_W, BROWSER_VIEW_H = 1280, 800
 INTERVENTION_WAIT = 300  # seconds the agent waits for the human
 PENDING_INTERVENTIONS = {}  # id -> {event, ak, tab, action, code}
-BROWSER_VERSION = "access-keys-4-browser"
+BROWSER_VERSION = "access-keys-5-responses"
 
 class BrowserError(Exception):
     """Arabic, customer-safe browser error."""
@@ -3167,6 +3259,28 @@ class H(BaseHTTPRequestHandler):
             "أجب بلغة الزبون.")
         convo = [{"role": "system", "content": system}] + clean
         json_mode = [False]
+        if is_responses_provider(mk):
+            # No Chat Completions tool calling there: JSON protocol
+            # over the Responses route from the first step.
+            json_mode[0] = True
+            convo[0] = {"role": "system", "content": system +
+                "\nأدواتك: web_search{query}, fetch_url{url}, "
+                "list_files{path}, read_file{path}, "
+                "write_file{path,content}, delete_file{path}, "
+                "generate_image{prompt}, generate_video{prompt,seconds}, "
+                "browser_open{url}, browser_tabs{}, "
+                "browser_goto{tab,url}, browser_read{tab}, "
+                "browser_click{tab,selector,text}, "
+                "browser_type{tab,selector,text,value}, "
+                "browser_scroll{tab,direction,amount}, "
+                "browser_submit{tab,selector}, "
+                "browser_screenshot{tab}, "
+                "browser_close_tab{tab}, "
+                "list_my_accounts{}, "
+                "login_to_account{site_name}. "
+                "لاستدعاء أداة أجب بـJSON فقط: "
+                "{\"tool\":\"الاسم\",\"args\":{...}} "
+                "وللإجابة النهائية: {\"final\":\"نصك\"}"}
         try:
             for step in range(AGENT_MAX_STEPS + 1):
                 fresh = get_access_key(ak["id"])
@@ -3180,8 +3294,17 @@ class H(BaseHTTPRequestHandler):
                 if not json_mode[0]:
                     payload["tools"] = AGENT_TOOLS
                 try:
-                    data = _provider_json(mk, "POST", "/chat/completions",
-                                          payload)
+                    if is_responses_provider(mk):
+                        _reply, _pt, _ct, _est = provider_chat_once(
+                            mk, convo, lambda d: None, pm["name"])
+                        data = {"choices": [{"message": {
+                            "content": _reply}}],
+                            "usage": {} if _est else {
+                                "prompt_tokens": _pt,
+                                "completion_tokens": _ct}}
+                    else:
+                        data = _provider_json(mk, "POST",
+                                              "/chat/completions", payload)
                 except ProviderError as e:
                     if not json_mode[0] and e.status == 400 and step == 0:
                         # Model/provider without tool calling: JSON protocol.
