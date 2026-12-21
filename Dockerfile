@@ -39,7 +39,11 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python3 -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8000')+'/health', timeout=4)"
 
-# Entrypoint drops root -> app user (after fixing /data ownership when
-# the mounted folder arrives root-owned) and execs: python3 app.py
+# Run as the unprivileged app user from the start: no setpriv/drop in
+# the entrypoint at all (Altare denies setresgid and the drop crashed
+# the app there with exit 127). Hosts that ignore USER (Altare's image
+# runner) simply run the entrypoint as their own container user, which
+# is also fine because the entrypoint never tries to change identity.
 # app.py listens on $PORT (default 8000).
+USER app
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
