@@ -1,10 +1,20 @@
+# Nothing but app.py / requirements.txt / docker-entrypoint.sh is
+# copied into the image; keep secrets, data and local artifacts out
+# of the build context entirely.
 .git
+.github/
 .env
 .env.*
 data/
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
 __pycache__/
 workspace/
+samples/
+codex-prototype/
 ui-sample.html
+ui-sample-chat.html
 tests/
-README-AR.md
+*.md

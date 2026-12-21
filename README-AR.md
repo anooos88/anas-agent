@@ -87,6 +87,23 @@
   (مجلد قاعدة SQLite، على Altare قرص دائم)، `PORT`.
 - على Altare ينشر تلقائياً عند الدفع إلى المستودع الخاص. القاعدة في
   نفس ملف الخدمة السابقة وجداولها القديمة لا تُمس.
+- **Docker (المسار الذي يعمل فيه المتصفح على Altare)**: بيئة Python
+  في Altare تنقصها مكتبات Chromium النظامية فتظهر حالة المتصفح
+  `unavailable` هناك. الحل صورة Docker فيها Chromium وخطوط Noto:
+  كل دفع إلى `main` يبنيها GitHub Actions
+  (`.github/workflows/docker.yml`) وينشرها إلى
+  `ghcr.io/anooos88/anas-agent:latest` بعد اختبار دخان يتحقق أن
+  `/health` يرد وأن المتصفح `ready` وأن الخدمة تعمل كمستخدم غير
+  root. الصورة بلا أي أسرار؛ `Dockerfile` يضبط `AGENT_DATA=/data`
+  و`PORT=8000` افتراضياً (المنفذ يتبع متغير `PORT` إن غيّره
+  الخادم)، و`docker-entrypoint.sh` يصلح ملكية مجلد البيانات ثم
+  يهبط من root إلى مستخدم `app`. في Altare: أنشئ Docker App
+  بالصورة، Port ‏8000، Data folder ‏`/data`، Start command فارغ،
+  ونفس `ADMIN_PASSWORD` و`ENCRYPTION_KEY`. الخطوات الكاملة من
+  الهاتف في `دليل-Docker-Altare.md`. إن كانت الحزمة خاصة
+  افتراضياً (المستودع خاص) فاجعلها عامة من إعدادات الحزمة في
+  GitHub أو استعمل رمز سجل `read:packages` في Altare؛ الصورة
+  العامة تُظهر كود `app.py` لمن ينزّلها، بلا أسرار.
 
 ## حدود وأمان بصراحة
 - الدعم أولاً لمزودين OpenAI-compatible (`/chat/completions` ببث
@@ -110,9 +127,12 @@
 
 ## ملفات المستودع الخاص
 ```
+.github/workflows/docker.yml
 .gitignore
 .dockerignore
 Dockerfile
+docker-entrypoint.sh
+دليل-Docker-Altare.md
 README-AR.md
 app.py
 render.yaml
