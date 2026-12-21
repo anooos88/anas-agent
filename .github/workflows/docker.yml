@@ -1,0 +1,73 @@
+name: Build and publish Docker image
+
+# Publishes ghcr.io/anooos88/anas-agent:latest for the Altare Docker
+# App (system Chromium inside, so the agent browser can run there).
+"on":
+  push:
+    branches: [main]
+    paths:
+      - app.py
+      - requirements.txt
+      - Dockerfile
+      - docker-entrypoint.sh
+      - .dockerignore
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-image
+  cancel-in-progress: false
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ghcr.io/anooos88/anas-agent:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test (service up, Chromium ready, non-root)
+        run: |
+          docker run -d --name smoke -p 18000:8000 \
+            -e ADMIN_PASSWORD=smoke-test-only \
+            -e ENCRYPTION_KEY=smoke-test-only \
+            ghcr.io/anooos88/anas-agent:latest
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health -o health.json; then break; fi
+            sleep 2
+          done
+          cat health.json; echo
+          grep -q '"ok": true' health.json
+          grep -q '"state": "ready"' health.json
+          docker exec smoke chromium --version
+          docker exec smoke sh -c 'grep ^Uid: /proc/1/status; awk "/^Uid:/{exit (\$2==0)}" /proc/1/status'
+          docker logs smoke
+          docker rm -f smoke
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        run: |
+          docker tag ghcr.io/anooos88/anas-agent:latest \
+            ghcr.io/anooos88/anas-agent:sha-${GITHUB_SHA::7}
+          docker push ghcr.io/anooos88/anas-agent:latest
+          docker push ghcr.io/anooos88/anas-agent:sha-${GITHUB_SHA::7}
