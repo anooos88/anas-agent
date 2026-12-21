@@ -97,7 +97,10 @@
   root. الصورة بلا أي أسرار؛ `Dockerfile` يضبط `AGENT_DATA=/data`
   و`PORT=8000` افتراضياً (المنفذ يتبع متغير `PORT` إن غيّره
   الخادم)، و`docker-entrypoint.sh` يصلح ملكية مجلد البيانات ثم
-  يهبط من root إلى مستخدم `app`. في Altare: أنشئ Docker App
+  يهبط من root إلى مستخدم `app` إن أمكن؛ على Altare تعمل الصورة
+  غير root (أو uid-0 مُقنّع يرفض `setresgid`) فتعمل الخدمة مباشرة
+  دون هبوط بدل الانهيار، و`HOME` ينتقل إلى مجلد البيانات إن لم
+  يكن قابلاً للكتابة. في Altare: أنشئ Docker App
   بالصورة، Port ‏8000، Data folder ‏`/data`، Start command فارغ،
   ونفس `ADMIN_PASSWORD` و`ENCRYPTION_KEY`. الخطوات الكاملة من
   الهاتف في `دليل-Docker-Altare.md`. إن كانت الحزمة خاصة
